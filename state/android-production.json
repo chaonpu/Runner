@@ -1419,13 +1419,13 @@
     "d84f1fb7f81e6b75705d9f514ae0c261790957b3": {
       "createdAt": "2026-11-29T02:00:12.430074+00:00",
       "liveSmoke": false,
-      "phase": "signer_started",
+      "phase": "signed_verified",
       "route": "windows",
       "signingRoute": "cloud",
       "signingRunId": 46215302050,
       "sourceSha": "d84f1fb7f81e6b75705d9f514ae0c261790957b3",
       "testRunId": 46213730391,
-      "updatedAt": "2026-11-29T02:20:09.137513+00:00"
+      "updatedAt": "2026-11-29T02:21:12.255470+00:00"
     },
     "d9bc02d3652fe5c69bffc420888090814e50b497": {
       "createdAt": "2026-10-21T15:30:54.396375+00:00",
