@@ -36,12 +36,13 @@
     "0cf771a5a275f36c7004be2a01c8f5a4ef0ed7c9": {
       "createdAt": "2026-11-29T10:56:10.140351+00:00",
       "liveSmoke": false,
-      "phase": "signer_reserved",
+      "phase": "signer_started",
       "route": "windows",
       "signingRoute": "cloud",
+      "signingRunId": 46262111284,
       "sourceSha": "0cf771a5a275f36c7004be2a01c8f5a4ef0ed7c9",
       "testRunId": 46254727789,
-      "updatedAt": "2026-11-29T12:24:33.628969+00:00",
+      "updatedAt": "2026-11-29T12:24:36.769537+00:00",
       "verifiedTestRetry": {
         "method": "same_run_isolated_private_handoff_retry",
         "originalAttempt": 1,
