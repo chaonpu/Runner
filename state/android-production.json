@@ -1839,12 +1839,13 @@
     "f7c30377b675f85d2f251f6e5d8047bc016b19b2": {
       "createdAt": "2026-11-30T13:04:02.591968+00:00",
       "liveSmoke": false,
-      "phase": "signer_reserved",
+      "phase": "signer_started",
       "route": "windows",
       "signingRoute": "cloud",
+      "signingRunId": 46440431648,
       "sourceSha": "f7c30377b675f85d2f251f6e5d8047bc016b19b2",
       "testRunId": 46424657228,
-      "updatedAt": "2026-11-30T14:34:15.573243+00:00",
+      "updatedAt": "2026-11-30T14:34:19.195847+00:00",
       "verifiedTestRetry": {
         "method": "same_run_isolated_private_handoff_retry",
         "originalAttempt": 1,
