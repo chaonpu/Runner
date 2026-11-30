@@ -646,13 +646,13 @@
     "67f90cb99c5c3cb344c77239ad5abc66d06e6f35": {
       "createdAt": "2026-11-30T07:31:16.664607+00:00",
       "liveSmoke": false,
-      "phase": "signer_started",
+      "phase": "signed_verified",
       "route": "windows",
       "signingRoute": "cloud",
       "signingRunId": 46378388411,
       "sourceSha": "67f90cb99c5c3cb344c77239ad5abc66d06e6f35",
       "testRunId": 46374363578,
-      "updatedAt": "2026-11-30T08:02:48.300488+00:00"
+      "updatedAt": "2026-11-30T08:03:51.503380+00:00"
     },
     "68e3183edf43a57023984c7a1a097a6c7a083d5e": {
       "createdAt": "2026-11-23T05:38:35.821621+00:00",
