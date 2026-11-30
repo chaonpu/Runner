@@ -6,7 +6,7 @@ its own calendar-sync workflow, once, without strategy, mail or ledger access.
 from __future__ import annotations
 import argparse
 import base64
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import hashlib
 import http.client
 import json
@@ -88,6 +88,45 @@ def age_hours(value, now):
         return None
 
 
+def automatically_publishable(record):
+    return (record.get('automaticFutureOnly', True) is not False
+            and record.get('adapter') not in ('source-monitor', 'sgx-cash-source-monitor')
+            and not record.get('adapter', '').startswith('blocked-')
+            and record.get('capability') not in ('blocked', 'awaiting_live_validation', 'awaiting_source_consensus'))
+
+
+def coverage_horizon(cal, today, *, rolling=False):
+    """Published date horizon, not the freshness of a source HTTP request."""
+    refs = [r['reference']['end'] for r in cal['years'].values()
+            if r.get('reference', {}).get('evidenceLevel') == 'third_party_reference']
+    if rolling:
+        return (date.fromisoformat(max(refs)) - today).days if refs else -1
+    if str(today.year) not in cal['years']:
+        return -1
+    year = today.year
+    while str(year + 1) in cal['years']:
+        year += 1
+    return (date(year, 12, 31) - today).days
+
+
+def recovery_reason(cal, record, now):
+    """Bounded extra source check even after a green scheduled workflow.
+    At least six hours since the last attempt; dispatch has a 24h cooldown.
+    """
+    if not automatically_publishable(record):
+        return None
+    age = age_hours(record.get('lastAttemptAt'), now)
+    if age is not None and age < 6:
+        return None
+    remaining = coverage_horizon(cal, now.date(), rolling=record.get('adapter') == 'a50-cfd-reference')
+    if remaining <= 15:
+        return 'coverage_renewal_due'
+    success_age = age_hours(record.get('lastSourceSuccessAt'), now)
+    if record.get('recoverableSourceFailure') and (success_age is None or success_age >= 24):
+        return 'source_recovery_due'
+    return None
+
+
 def assess(snapshot, health, runs, now):
     if now.tzinfo is None or not isinstance(runs, list) or not all(isinstance(r, dict) for r in runs):
         raise ValueError('calendar_watchdog_inputs_invalid')
@@ -97,33 +136,33 @@ def assess(snapshot, health, runs, now):
         raise ValueError('calendar_health_revision_mismatch')
     calendars = []
     stale = []
+    recovery = {}
     for key, cal in sorted(snapshot['data']['calendars'].items()):
         record = health['calendars'].get(key, {})
         if not isinstance(record, dict):
             raise ValueError('calendar_health_record_invalid')
-        automatic = record.get('adapter') != 'source-monitor' and not record.get('adapter','').startswith('blocked-') and record.get('capability') not in ('blocked','awaiting_live_validation','awaiting_source_consensus')
+        automatic = automatically_publishable(record)
         missing=(str(now.year+1) not in cal['years']
                  or 'parsedYears' in record and str(now.year+1) not in record['parsedYears'])
         rolling=record.get('adapter')=='a50-cfd-reference'
-        daily = automatic and (rolling or record.get('adapter') == 'sgx-cash-source-monitor'
-            or now.month >= 10 and missing or record.get('recoverableSourceFailure',False))
+        remaining = coverage_horizon(cal, now.date(), rolling=rolling)
+        daily = record.get('adapter') == 'sgx-cash-source-monitor' or automatic and (
+            rolling or remaining <= 30 or now.month >= 10 and missing or record.get('recoverableSourceFailure', False))
+        reason = recovery_reason(cal, record, now)
+        if reason:
+            recovery[key] = reason
         limit = 48 if daily else 192  # 2 days / 8 days, allowing scheduling jitter
         age = age_hours(record.get('lastAttemptAt'), now)
         overdue = age is None or age > limit
         if overdue:
             stale.append(key)
-        end = now.year
-        reference=[r['reference']['end'] for r in cal['years'].values()
-                   if r.get('reference',{}).get('evidenceLevel')=='third_party_reference']
-        if rolling and reference:
-            remaining=(datetime.fromisoformat(max(reference)).date()-now.date()).days
-        elif rolling:remaining=-1
-        elif str(end) in cal['years']:
-            while str(end + 1) in cal['years']:
-                end += 1
-            remaining = (datetime(end, 12, 31, tzinfo=now.tzinfo).date() - now.date()).days
-        else:
-            remaining = -1
+        future_unknown = sorted(day for r in cal['years'].values() for day in r['unknownDates']
+                                if day > now.date().isoformat())
+        next_unknown = future_unknown[0] if future_unknown else None
+        continuous = max(0, remaining)
+        if next_unknown:
+            continuous = min(continuous, max(0, (date.fromisoformat(next_unknown) - now.date()).days - 1))
+        success_age = age_hours(record.get('lastSourceSuccessAt'), now)
         calendars.append({'calendarId': key, 'checkOverdue': overdue, 'limitHours': limit,
                           'checkAgeHours': None if age is None else round(max(0, age), 2),
                           'sourceStatus': record.get('status', 'not_checked'),
@@ -132,6 +171,12 @@ def assess(snapshot, health, runs, now):
                           'lastVerifiedAt': record.get('lastVerifiedAt'),
                           'knownUnknownSessions': sum(day>=now.date().isoformat() for r in cal['years'].values() for day in r['unknownDates']),
                           'coverageDaysRemaining': remaining,
+                          'continuousKnownDays': continuous,
+                          'nextUnknownDate': next_unknown,
+                          'sourceSuccessAgeHours': None if success_age is None else round(max(0, success_age), 2),
+                          'sourceFailureStreak': record.get('sourceFailureStreak', 0),
+                          'sourceRecoveryPending': bool(record.get('recoverableSourceFailure')),
+                          'dataRecoveryReason': reason,
                           'coverageLevel': 'critical' if remaining <= 7 else 'warning' if remaining <= 90 else 'ok'})
     valid_runs = [r for r in runs if r.get('head_branch') == 'main'
                   and r.get('path', '').split('@')[0] == '.github/workflows/' + WORKFLOW]
@@ -145,17 +190,18 @@ def assess(snapshot, health, runs, now):
     dispatched = [r for r in valid_runs if r.get('event') == 'workflow_dispatch'
                   and (age_hours(r.get('created_at'), now) is None
                        or age_hours(r['created_at'], now) < 24)]
-    needs_recovery = bool(stale) or workflow_overdue
+    needs_recovery = bool(stale or recovery) or workflow_overdue
     decision = ('active_run_no_duplicate' if active else 'dispatch_cooldown' if dispatched and needs_recovery
                 else 'recovery_due' if needs_recovery else 'within_cadence')
     attention = any(c['checkOverdue'] or c['coverageLevel'] != 'ok'
                     or c['sourceStatus'] in ('held_preserving_active_calendar', 'not_checked')
-                    or c['adapter'] == 'source-monitor' or c['knownUnknownSessions'] for c in calendars)
+                    or c['adapter'] == 'source-monitor' or c['knownUnknownSessions'] or c['sourceRecoveryPending'] for c in calendars)
     stuck = [r['id'] for r in active if age_hours(r.get('created_at'), now) is None
              or age_hours(r['created_at'], now) > 0.5]
     return {'status': 'attention' if attention or needs_recovery or stuck else 'healthy',
             'checkedAt': now.isoformat(timespec='seconds'), 'activeRevision': snapshot['revision'],
             'calendars': calendars, 'overdueCalendars': stale, 'workflowOverdue': workflow_overdue,
+            'dataRecoveryCalendars': recovery,
             'lastSuccessfulRunId': last_success['id'] if last_success else None,
             'activeRunIds': [r['id'] for r in active], 'stuckRunIds': stuck,
             'recoveryDecision': decision, 'dispatched': 0}
@@ -238,10 +284,12 @@ def emit(report):
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as stream:
             stream.write('### 交易日历独立监测\n\n状态：' + report['status'] + '；补检：' + report['recoveryDecision'] + '\n\n')
-            stream.write('| 日历 | 检查超期 | 来源状态 | 连续覆盖剩余天数 |\n|---|---|---|---|\n')
+            stream.write('| 日历 | 检查超期 | 来源状态 | 发布覆盖剩余天数 | 连续已知天数 | 连续失败 | 数据补检 |\n|---|---|---|---|---|---|---|\n')
             for c in report['calendars']:
                 stream.write('| ' + c['calendarId'] + ' | ' + ('是' if c['checkOverdue'] else '否') + ' | '
-                             + c['sourceStatus'] + ' | ' + str(c['coverageDaysRemaining']) + ' |\n')
+                             + c['sourceStatus'] + ' | ' + str(c['coverageDaysRemaining']) + ' | '
+                             + str(c['continuousKnownDays']) + ' | ' + str(c['sourceFailureStreak']) + ' | '
+                             + (c['dataRecoveryReason'] or '-') + ' |\n')
             if report.get('recoveryRunId'):
                 stream.write('\n补检运行：https://github.com/' + REPO + '/actions/runs/' + str(report['recoveryRunId']) + '\n')
 

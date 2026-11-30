@@ -209,6 +209,30 @@ class WatchdogTests(unittest.TestCase):
             self.health['calendars']['CN_EQ']['lastAttemptAt'] = value
             self.assertIn('CN_EQ', self.assess()['overdueCalendars'])
 
+    def test_recent_green_run_does_not_hide_critical_coverage_or_failed_source(self):
+        self.now=self.now.replace(month=12,day=20,hour=20)
+        self.set_health_time(self.now-timedelta(hours=8))
+        self.runs=[self.sample_run(1,hours=8,event='schedule')]
+        self.health['calendars']['CN_EQ'].update(adapter='china-pair',lastSourceSuccessAt=self.now.isoformat())
+        self.health['calendars']['US_EQ'].update(adapter='us-pair',recoverableSourceFailure=True,
+            lastSourceSuccessAt=(self.now-timedelta(days=3)).isoformat(),sourceFailureStreak=3)
+        report=self.assess()
+        self.assertEqual('coverage_renewal_due',report['dataRecoveryCalendars']['CN_EQ'])
+        self.assertEqual('source_recovery_due',report['dataRecoveryCalendars']['US_EQ'])
+        self.assertEqual('recovery_due',report['recoveryDecision'])
+        self.assertFalse(report['overdueCalendars'])
+        self.runs.append(self.sample_run(2,hours=1))
+        self.assertEqual('dispatch_cooldown',self.assess()['recoveryDecision'])
+
+    def test_recent_attempt_and_monitor_only_calendar_do_not_trigger_extra_recovery(self):
+        self.now=self.now.replace(month=12,day=28)
+        self.set_health_time(self.now)
+        rec=self.health['calendars']['CN_EQ']
+        rec.update(adapter='china-pair',recoverableSourceFailure=True)
+        self.assertNotIn('CN_EQ',self.assess()['dataRecoveryCalendars'])
+        rec.update(adapter='source-monitor',lastAttemptAt=(self.now-timedelta(hours=8)).isoformat())
+        self.assertNotIn('CN_EQ',self.assess()['dataRecoveryCalendars'])
+
     def test_active_stuck_run_is_reported_and_never_duplicated(self):
         self.set_health_time(self.now - timedelta(days=10))
         self.runs.append(self.sample_run(2, 'queued', None, hours=2))
