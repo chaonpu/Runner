@@ -2845,6 +2845,16 @@
         "tag": "staged-apk-v3.5.1-signrun-46575767717",
         "releaseId": 464282246
       }
+    },
+    "236": {
+      "sourceCommit": "4d69bb48f7bef8d41b7b6a608c20341a7799e797",
+      "versionName": "3.5.2",
+      "versionCode": 236,
+      "testRunId": 46579475842,
+      "signingRunId": 46581179671,
+      "updateLog": "v3.5.2\uff1a\n\u4f18\u5316\u8d39\u57ce\u534a\u5bfc\u4f53\u6307\u6570\u6536\u76d8\u5206\u65f6\u663e\u793a\uff1a\u540c\u6e90\u65e5K\u786e\u8ba4\u7684\u6700\u7ec8\u6307\u6570\u4fee\u8ba2\u70b9\u538b\u7f29\u975e\u4ea4\u6613\u65f6\u95f4\u5e76\u8fde\u7eed\u63a5\u5165\u539f\u751f\u66f2\u7ebf\uff0c\u6d88\u9664\u6536\u76d8\u540e\u7684\u7a7a\u767d\u548c\u5b64\u7acb\u672b\u70b9\u3002\u4fdd\u7559\u771f\u5b9e\u5206\u65f6\u3001\u6536\u76d8\u53ca\u4fee\u8ba2\u65f6\u95f4\uff0c\u4e0d\u8865\u9020\u5206\u949f\u6216\u6210\u4ea4\u91cf\uff0c\u5b9e\u9645\u4ea4\u6613\u5206\u949f\u7f3a\u53e3\u4ecd\u6b63\u5e38\u544a\u8b66\u3002",
+      "forceUpdate": false,
+      "phase": "staging_reserved"
     }
   }
 }
