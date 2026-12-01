@@ -1027,11 +1027,12 @@
     "9a989e5490df44977b068352fbadd3b7aa3b920d": {
       "createdAt": "2026-12-01T04:08:45.794023+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "9a989e5490df44977b068352fbadd3b7aa3b920d",
       "testRunId": 46573619115,
-      "updatedAt": "2026-12-01T04:26:29.077127+00:00"
+      "updatedAt": "2026-12-01T04:26:35.172429+00:00"
     },
     "9c3d4908a2878f204718c554623974406b86b174": {
       "createdAt": "2026-11-27T13:16:21.331033+00:00",
