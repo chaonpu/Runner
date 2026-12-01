@@ -657,7 +657,7 @@
     "64d75b662e488099bd1845b6eed45751f9cbf66b": {
       "createdAt": "2026-12-01T02:51:53.613798+00:00",
       "liveSmoke": false,
-      "phase": "signer_retry_reserved",
+      "phase": "signer_started",
       "route": "hosted",
       "signingPrekeyRecovery": {
         "method": "explicit_prekey_failed_hosted_signer_new_policy",
@@ -671,10 +671,10 @@
         "recoveryCount": 1
       },
       "signingRoute": "cloud",
-      "signingRunId": 46566467536,
+      "signingRunId": 46568002003,
       "sourceSha": "64d75b662e488099bd1845b6eed45751f9cbf66b",
       "testRunId": 46564274290,
-      "updatedAt": "2026-12-01T03:22:06.860255+00:00"
+      "updatedAt": "2026-12-01T03:22:10.793950+00:00"
     },
     "65342869ac92d5756293d99bf90c78a28375265d": {
       "createdAt": "2026-11-30T10:39:12.336345+00:00",
