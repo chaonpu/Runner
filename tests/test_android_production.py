@@ -933,6 +933,108 @@ class SignerPrekeyRecoveryTests(unittest.TestCase):
         state.assert_any_call("p", self.sha, "signer_started",
                               signing_run_id=self.run_id + 1)
 
+    def hosted_row(self):
+        row = self.row()
+        row["route"] = "hosted"
+        row.pop("verifiedTestRetry")
+        return row
+
+    def hosted_test_evidence(self):
+        run = dict(id=self.test_id, repository={"full_name": a.TEST},
+                   path=".github/workflows/" + a.HOSTED_WORKFLOW,
+                   event="workflow_dispatch", head_branch="main", head_sha=self.sha,
+                   run_attempt=1, status="completed", conclusion="success")
+        names = [
+            "Check out Test source without stored credentials",
+            "Verify exact Test source commit and no signing secrets",
+            "Set up Android JDK 17",
+            "Ensure Android platform 37 and build tools are present",
+            "Verify source version, Android policy, and notification checks",
+            "Test live chart evidence verifier",
+            "Clear prior test reports before validation",
+            "Run unit tests, release lint, and build unsigned and debug APKs",
+            "Prepare immutable signed-chain compatible Test handoff",
+            "Verify private Release transport policy",
+            "Publish verified Test handoff to PRIVATE Release Assets (not Actions Artifact)",
+        ]
+        job = dict(name="Build and verify immutable Test source on standard hosted Linux",
+                   run_id=self.test_id, run_attempt=1, head_sha=self.sha,
+                   runner_group_name="GitHub Actions", labels=["ubuntu-24.04"],
+                   status="completed", conclusion="success",
+                   steps=[dict(name=n, status="completed", conclusion="success") for n in names])
+        return [run, dict(total_count=1, jobs=[job]), dict(run)]
+
+    def test_hosted_prekey_recovery_rechecks_all_original_test_gates(self):
+        with patch.object(a, "api", side_effect=self.hosted_test_evidence()) as api:
+            self.assertTrue(a.verify_prekey_hosted_test("t", self.test_id, self.sha))
+        self.assertEqual(api.call_count, 3)
+        for change in (
+            lambda e: e[0].update(run_attempt=2),
+            lambda e: e[0].update(event="push"),
+            lambda e: e[0].update(head_sha="b" * 40),
+            lambda e: e[1]["jobs"][0].update(labels=["self-hosted", "ubuntu-24.04"]),
+            lambda e: e[1]["jobs"][0].update(head_sha="b" * 40),
+            lambda e: e[1]["jobs"][0]["steps"][-1].update(conclusion="skipped"),
+            lambda e: e[1]["jobs"][0]["steps"].pop(7),
+            lambda e: e[2].update(run_attempt=2),
+        ):
+            evidence = self.hosted_test_evidence()
+            change(evidence)
+            with self.assertRaises(a.Hold), patch.object(a, "api", side_effect=evidence):
+                a.verify_prekey_hosted_test("t", self.test_id, self.sha)
+
+    def test_hosted_recovery_reservation_is_one_time_and_does_not_borrow_windows_proof(self):
+        row = self.hosted_row()
+        data = dict(version=1, builds={self.sha: row})
+        with patch.object(a, "json_file", return_value=(data, "state_blob")), \
+             patch.object(a, "api", return_value={"commit": {"sha": "xyz"}}):
+            a.reserve_signer_prekey_recovery("pub", self.sha, dict(row))
+        self.assertEqual(row["phase"], "signer_retry_reserved")
+        self.assertEqual(row["signingPrekeyRecovery"]["oldSigningRunId"], self.run_id)
+        self.assertEqual(row["testRunId"], self.test_id)
+        with patch.object(a, "json_file", return_value=(data, "state_blob")), \
+             patch.object(a, "api", side_effect=AssertionError("duplicate write")):
+            with self.assertRaises(a.Hold):
+                a.reserve_signer_prekey_recovery("pub", self.sha, dict(row))
+        for change in ({"verifiedTestRetry": self.test_source_proof}, {"liveSmoke": True},
+                       {"testRunId": 0}, {"route": "unknown"}):
+            bad = dict(self.hosted_row(), **change)
+            with self.assertRaises(a.Hold):
+                a.prekey_test_origin(bad)
+
+    def test_hosted_explicit_resume_reuses_original_test_and_dispatches_one_signer(self):
+        row = self.hosted_row()
+        task = dict(repo=a.TEST, signingRepo=a.SIGNER,
+                    windowsWorkflow=a.TEST_WORKFLOW, signingWindowsWorkflow=a.SIGN_WORKFLOW,
+                    runnerName="ziwuxilv-test-win", signingRunnerName="ziwuxilv-sign-win")
+        cfg = dict(accounts={"anwpustudent-lab": {}, "chaonpu": {}}, tasks={"android": task})
+        def json_doc(token, path):
+            return (cfg if path == a.CONFIG_PATH else
+                    dict(version=1, builds={self.sha: row})), "blob"
+        with patch.object(a, "json_file", side_effect=json_doc), \
+             patch.object(a, "verify_prekey_hosted_test", return_value=True) as test, \
+             patch.object(a, "verify_completed_test_handoff_retry", side_effect=AssertionError("Windows path")), \
+             patch.object(a, "verify_cloud_signer_prekey_failure", return_value=True) as prekey, \
+             patch.object(a, "verify_artifact") as artifact, \
+             patch.object(a, "check_idle"), \
+             patch.object(a, "choose_signer_route", return_value=("cloud", a.CLOUD_SIGN_WORKFLOW)), \
+             patch.object(a, "reserve_signer_prekey_recovery") as reserve, \
+             patch.object(a, "dispatch", return_value=self.run_id + 1) as dispatch, \
+             patch.object(a, "wait_recorded") as wait, \
+             patch.object(a, "verify_hosted_execution"), \
+             patch.object(a, "put_state") as state, \
+             patch.object(a, "record_public"):
+            a.run(dict(GH_TOKEN="p", TEST_ACTIONS_READ_TOKEN="t", CHAONPU_ACTIONS_READ_TOKEN="s"),
+                  execute=True, resume=True, requested_sha=self.sha, recover_signer_prekey=True)
+        test.assert_called_once_with("t", self.test_id, self.sha)
+        prekey.assert_called_once_with("s", self.run_id)
+        reserve.assert_called_once()
+        artifact.assert_any_call("t", a.TEST, self.test_id, "cloud-test-verified", self.sha)
+        dispatch.assert_called_once_with("s", a.SIGNER, a.CLOUD_SIGN_WORKFLOW,
+                                         {"test_run_id": str(self.test_id), "source_commit": self.sha})
+        self.assertEqual(wait.call_count, 1)
+        state.assert_any_call("p", self.sha, "signed_verified")
+
     def test_recovery_flag_requires_explicit_execute_resume(self):
         for execute, resume, source in (
             (False, True, self.sha), (True, False, self.sha),

@@ -479,6 +479,79 @@ def verify_cloud_signer_prekey_failure(token, signer_run_id):
     return True
 
 
+def prekey_test_origin(entry):
+    """A new signer must reuse an already verified, exactly registered Test run.
+
+    The original Windows handoff-only retry contract is unchanged. The normal
+    hosted route is separately limited to first-attempt success, with no live
+    validation recovery or Windows retry proof borrowed from another route.
+    """
+    rid = entry.get("testRunId")
+    require(type(rid) is int and rid > 0 and entry.get("liveSmoke") is False,
+            "signer_prekey_test_origin_invalid")
+    if entry.get("route") == "hosted":
+        require("verifiedTestRetry" not in entry,
+                "signer_prekey_hosted_retry_proof_forbidden")
+        return "hosted"
+    require(entry.get("route") == "windows"
+            and registered_test_handoff_retry(entry, rid),
+            "signer_prekey_requires_attested_test_retry")
+    return "windows"
+
+
+def verify_prekey_hosted_test(token, rid, source):
+    """Independently re-attest the original standard hosted Test before dispatch."""
+    require(type(rid) is int and rid > 0 and isinstance(source, str)
+            and SHA.fullmatch(source), "signer_prekey_hosted_test_input_invalid")
+    root = f"/actions/runs/{rid}"
+    original = api(token, TEST, root)
+    validate_run(original, TEST, HOSTED_WORKFLOW, rid, source)
+    require(type(original.get("run_attempt")) is int
+            and original.get("status") == "completed"
+            and original.get("conclusion") == "success",
+            "signer_prekey_hosted_test_not_successful")
+    payload = api(token, TEST, root + "/attempts/1/jobs?per_page=100")
+    jobs = payload.get("jobs")
+    require(payload.get("total_count") == 1 and isinstance(jobs, list)
+            and len(jobs) == 1 and isinstance(jobs[0], dict),
+            "signer_prekey_hosted_test_jobs_invalid")
+    job = jobs[0]
+    require(job.get("name") == "Build and verify immutable Test source on standard hosted Linux"
+            and job.get("run_id") == rid and job.get("run_attempt") == 1
+            and job.get("head_sha") == source
+            and job.get("runner_group_name") == "GitHub Actions"
+            and job.get("labels") == ["ubuntu-24.04"]
+            and job.get("status") == "completed" and job.get("conclusion") == "success",
+            "signer_prekey_hosted_test_runner_invalid")
+    steps = job.get("steps")
+    require(isinstance(steps, list) and all(isinstance(s, dict)
+            and isinstance(s.get("name"), str) for s in steps),
+            "signer_prekey_hosted_test_steps_invalid")
+    critical = (
+        "Check out Test source without stored credentials",
+        "Verify exact Test source commit and no signing secrets",
+        "Set up Android JDK 17",
+        "Ensure Android platform 37 and build tools are present",
+        "Verify source version, Android policy, and notification checks",
+        "Test live chart evidence verifier",
+        "Clear prior test reports before validation",
+        "Run unit tests, release lint, and build unsigned and debug APKs",
+        "Prepare immutable signed-chain compatible Test handoff",
+        "Verify private Release transport policy",
+        "Publish verified Test handoff to PRIVATE Release Assets (not Actions Artifact)",
+    )
+    names = [s["name"] for s in steps]
+    by_name = {s["name"]: s for s in steps}
+    require(len(names) == len(set(names))
+            and all(name in by_name and by_name[name].get("status") == "completed"
+                    and by_name[name].get("conclusion") == "success" for name in critical)
+            and all(s.get("conclusion") in ("success", "skipped") for s in steps),
+            "signer_prekey_hosted_test_critical_steps_invalid")
+    require(api(token, TEST, root) == original,
+            "signer_prekey_hosted_test_changed")
+    return True
+
+
 def reserve_signer_prekey_recovery(token, source, entry):
     """One immutable recovery reservation before ANY new signer dispatch."""
     state, blob = json_file(token, STATE_PATH)
@@ -489,10 +562,10 @@ def reserve_signer_prekey_recovery(token, source, entry):
     failure = row.get("lastFailure")
     require(row.get("phase") == "signer_started"
             and row.get("sourceSha") == source
-            and row.get("route") == "windows"
             and row.get("signingRoute") == "cloud"
             and not row.get("signingPrekeyRecovery")
-            and registered_test_handoff_retry(row, row.get("testRunId"))
+            and type(row.get("signingRunId")) is int and row["signingRunId"] > 0
+            and prekey_test_origin(row) in ("windows", "hosted")
             and isinstance(failure, dict)
             and failure.get("stage") == "signer"
             and failure.get("runId") == row.get("signingRunId")
@@ -1556,13 +1629,16 @@ def run(env, *, execute=False, resume=False, requested_sha="", live_smoke=False,
                 "unknown_signing_dispatch_no_retry")
         signing_route, signing_workflow = sign_route_for(entry)
         if recover_signer_prekey:
-            require(route == "windows" and not live_smoke
-                    and registered_test_handoff_retry(entry, entry.get("testRunId")),
-                    "signer_prekey_requires_attested_test_retry")
-            verify_completed_test_handoff_retry(
-                test, source_workflow, entry["testRunId"], source,
-                task["runnerName"])
-            verify_execution_runner(test, TEST, entry["testRunId"], task["runnerName"])
+            origin = prekey_test_origin(entry)
+            require(origin == route and not live_smoke and signing_route == "cloud",
+                    "signer_prekey_registered_route_mismatch")
+            if origin == "hosted":
+                verify_prekey_hosted_test(test, entry["testRunId"], source)
+            else:
+                verify_completed_test_handoff_retry(
+                    test, source_workflow, entry["testRunId"], source,
+                    task["runnerName"])
+                verify_execution_runner(test, TEST, entry["testRunId"], task["runnerName"])
             verify_artifact(env.get("TEST_SOURCE_READ_TOKEN") or test, TEST,
                             entry["testRunId"], source_artifact, source)
             verify_cloud_signer_prekey_failure(sign, sign_run)
