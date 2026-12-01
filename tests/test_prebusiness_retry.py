@@ -150,6 +150,57 @@ class RecoveryTests(unittest.TestCase):
         validate(cfg, memory[0])
         target.requester.assert_called_once()
 
+    def test_bound_cloud_hold_is_recoverable_only_for_same_original_run(self):
+        for bound in (RUN, RUN + 1):
+            with self.subTest(bound=bound):
+                cfg, target, memory, _ = self.cloud_fixture()
+                memory[0]["tasks"][0].update(status="hold", runId=bound)
+                if bound == RUN:
+                    proof = self.retire(target)
+                    self.assertEqual(proof["originalRunId"], RUN)
+                    self.assertEqual(memory[0]["retiredPrebusinessFailures"][0]["runId"], RUN)
+                    self.assertEqual(memory[0]["tasks"], [])
+                    target.requester.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(RegistryGuard, "cloud_original_bound_run_mismatch"):
+                        self.retire(target)
+                    target.requester.assert_not_called()
+
+    def test_bound_us_cloud_hold_accepts_dedicated_coordinator_only_for_us(self):
+        cfg, target, memory, failure = self.cloud_fixture()
+        row = memory[0]["tasks"][0]
+        row.update(id="stock_us:" + DAY, task="stock_us", workflow="run-us.yml",
+                   status="hold", runId=RUN)
+        failure["jobs"][0]["name"] = f"effect-v1:stock_us:{DAY}:{OWNER}:formal"
+        failure["jobs"][0]["steps"][1]["name"] = "Run US strategy with retry"
+        proof = run()
+        proof["path"] = ".github/workflows/run-us.yml@main"
+        target.run.return_value = proof
+        coordinator = {"id": OWNER, "repository": {"full_name": "chaonpu/Runner"},
+                       "path": ".github/workflows/stock-us.yml",
+                       "event": "workflow_dispatch", "head_branch": "main",
+                       "run_attempt": 1, "status": "completed", "conclusion": "failure",
+                       "inputs": {"execute": True}}
+        target.private_reader.return_value.get.side_effect = lambda path: (
+            failure if "/jobs?" in path else coordinator if path.endswith(f"/actions/runs/{OWNER}")
+            else {"total_count": 1, "workflow_runs": [proof]})
+        with patch("scheduler.production_ports.context", return_value=OWNER):
+            result = target.retire_prebusiness_hold("stock_us", DAY)
+        self.assertEqual(result["originalRunId"], RUN)
+        self.assertEqual(memory[0]["tasks"], [])
+        target.requester.assert_called_once()
+
+    def test_bound_cloud_hold_denies_any_post_gate_business_or_unapproved_cleanup(self):
+        for name in ("Send A-share mail only after verified ledger publication",
+                     "Reconcile verified A-share ledger projection", "Post unexpected mutation"):
+            with self.subTest(name=name):
+                cfg, target, memory, failure = self.cloud_fixture()
+                memory[0]["tasks"][0].update(status="hold", runId=RUN)
+                failure["jobs"][0]["steps"].insert(-1, {"name": name, "conclusion": "success"})
+                with self.assertRaises(RegistryGuard):
+                    self.retire(target)
+                target.requester.assert_not_called()
+
     def test_cloud_admission_recovery_rejects_effect_or_unknown_job(self):
         for variant in ("business_started", "other_job", "missing_run"):
             with self.subTest(variant=variant):

@@ -14,6 +14,7 @@ on:
       - 'scheduler/production_coordinator.py'
       - 'scheduler/probes.py'
       - 'tests/test_production_ports.py'
+      - 'tests/test_prebusiness_retry.py'
       - 'tests/test_production_registry.py'
       - 'tests/test_production_session.py'
       - 'tests/test_read_transport.py'
@@ -46,7 +47,9 @@ jobs:
       - name: Test the same health policy independently of calendar maintenance
         run: python3 -m unittest discover -s tests -p 'test_calendar_watchdog.py' -v
       - name: Verify dispatch adapters, recovery and hold reconciliation without business execution
-        run: python3 -m unittest discover -s tests -p 'test_production_*.py' -q
+        run: |
+          python3 -m unittest discover -s tests -p 'test_production_*.py' -q
+          python3 -m unittest discover -s tests -p 'test_prebusiness_retry.py' -q
       - name: Verify read-only API retries, no repeated dispatch and workflow entry contract
         run: |
           python3 -m unittest discover -s tests -p 'test_read_transport.py' -v

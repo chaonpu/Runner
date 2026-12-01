@@ -296,14 +296,17 @@ class ProductionPorts(ReadOnlyPorts):
     def retire_failed_cloud_admission(self, cfg, state, blob, row):
         """One-shot recovery only for an observed, failed pre-business gate.
 
-        An unbound reservation is NOT proof that no POST occurred. First bind
-        it to the unique actual failed Stock job using independent Actions
-        metadata; only then archive its immutable identity for one retry.
+        A reservation is not proof that no POST occurred. Match the unique
+        actual failed Stock job, including any already-bound run ID, using
+        independent Actions metadata before archiving for one retry.
         """
         key = row["id"]
-        need(row["status"] == "reserved" and row["route"] == "cloud"
+        need(row["route"] == "cloud"
              and row["task"] in ("stock_a", "stock_us")
-             and row.get("runId") is None
+             and row.get("publicationMode") in ("formal", "theoretical_catchup")
+             and ((row["status"] == "reserved" and row.get("runId") is None)
+                  or (row["status"] == "hold" and type(row.get("runId")) is int
+                      and row["runId"] > 0))
              and bool(SHA.fullmatch(str(row.get("sourceSha", "")))),
              "cloud_admission_recovery_scope_invalid")
         need(not any(x.get("id") == key for x in
@@ -316,12 +319,16 @@ class ProductionPorts(ReadOnlyPorts):
             row.get("publicationMode", "formal"), row["createdAt"], row["route"])
         need(receipt is not None, "cloud_original_dispatch_not_proven")
         candidate, job = receipt
+        need(row.get("runId") is None or candidate["id"] == row["runId"],
+             "cloud_original_bound_run_mismatch")
         coordinator = self.private_reader().get(
             PUBLIC + f"/actions/runs/{row['coordinatorRunId']}")
+        coordinator_paths = (".github/workflows/production-dispatch.yml",)
+        if row["task"] == "stock_us":
+            coordinator_paths += (".github/workflows/stock-us.yml",)
         need(coordinator.get("id") == row["coordinatorRunId"]
              and coordinator.get("repository", {}).get("full_name") == "chaonpu/Runner"
-             and coordinator.get("path", "").split("@")[0]
-                 == ".github/workflows/production-dispatch.yml"
+             and coordinator.get("path", "").split("@")[0] in coordinator_paths
              and coordinator.get("event") == "workflow_dispatch"
              and coordinator.get("head_branch") == "main"
              and coordinator.get("run_attempt") == 1
@@ -329,13 +336,17 @@ class ProductionPorts(ReadOnlyPorts):
              and coordinator.get("conclusion") == "failure",
              "cloud_original_coordinator_not_failed")
         if "inputs" in coordinator and coordinator["inputs"] is not None:
-            need(isinstance(coordinator["inputs"], dict)
-                 and coordinator["inputs"].get("task") == row["task"]
-                 and coordinator["inputs"].get("business_date")
-                     in (None, "", key.split(":", 1)[1]),
+            inputs = coordinator["inputs"]
+            dedicated_us = coordinator.get("path", "").split("@")[0] == ".github/workflows/stock-us.yml"
+            need(isinstance(inputs, dict)
+                 and (inputs.get("task") == row["task"]
+                      or (dedicated_us and "task" not in inputs
+                          and inputs.get("execute") in (True, "true")))
+                 and inputs.get("business_date") in (None, "", key.split(":", 1)[1]),
                  "cloud_original_coordinator_inputs_conflict")
         run = self.run("chaonpu/Stock", candidate["id"])
         need(run.get("id") == candidate["id"]
+             and run.get("repository", {}).get("full_name") == "chaonpu/Stock"
              and run.get("head_sha") == row["sourceSha"]
              and run.get("event") == "workflow_dispatch"
              and run.get("head_branch") == "main"
@@ -358,19 +369,26 @@ class ProductionPorts(ReadOnlyPorts):
         need(len(gates) == 1 and steps[gates[0]].get("conclusion") == "failure"
              and sum(x.get("conclusion") == "failure" for x in steps) == 1,
              "cloud_admission_failure_not_unique")
-        cleanup = ("Complete job", "Post ")
+        cleanup = ("Complete job", "Post Checkout repository",
+                   "Post Checkout theoretical-holdings repository",
+                   "Post Restore isolated cloud pip downloads")
         need(all(x.get("conclusion") == "skipped"
-                 or x.get("name") == cleanup[0]
-                 or str(x.get("name", "")).startswith(cleanup[1])
+                 or (x.get("name") in cleanup and x.get("conclusion") == "success")
                  for x in steps[gates[0] + 1:]),
              "cloud_post_gate_business_not_proven_absent")
         required_skips = (
             "Check coordinated settled inputs are still current",
             "Reconcile verified A-share ledger projection",
+            "Reconcile verified US ledger projection",
             "Run A-share strategy with retry", "Run US strategy with retry",
+            "Verify approved mobile HTML full report",
+            "Verify private snapshot contract",
             "Publish verified snapshot and ledger to private database",
+            "Synchronize coordinated inputs to the confirmed settled ledger",
             "Save successful strategy state",
             "Verify and attest published ledger receipt",
+            "Send A-share mail only after verified ledger publication",
+            "Send US mail only after verified ledger publication",
         )
         phases = {x["name"]: x.get("conclusion") for x in steps}
         need(phases.get("Publish verified snapshot and ledger to private database") == "skipped"
@@ -413,8 +431,10 @@ class ProductionPorts(ReadOnlyPorts):
         old = [x for x in state["tasks"] if x.get("id") == key]
         need(len(old) == 1, "prebusiness_original_task_missing")
         row = old[0]
-        if row.get("status") == "reserved":
+        if row.get("route") == "cloud" and row.get("status") in ("reserved", "hold"):
             return self.retire_failed_cloud_admission(cfg, state, blob, row)
+        if row.get("status") == "reserved":
+            raise RegistryGuard("prebusiness_recovery_scope_invalid")
         need(row.get("status") == "hold" and row.get("task") in ("stock_a", "stock_us")
              and row["task"] == task and row.get("route") == "windows"
              and row.get("publicationMode") in ("formal", "theoretical_catchup")
