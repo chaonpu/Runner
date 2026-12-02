@@ -420,11 +420,12 @@
     "378db42297d2096ff0dd0577c335c69ff6f2b1b1": {
       "createdAt": "2026-12-02T18:11:06.715747+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "378db42297d2096ff0dd0577c335c69ff6f2b1b1",
       "testRunId": 46936337385,
-      "updatedAt": "2026-12-02T18:28:28.400425+00:00"
+      "updatedAt": "2026-12-02T18:28:38.084400+00:00"
     },
     "37f9d5aee25ee61f86a1b6e5b991ce9ba3d06bbe": {
       "createdAt": "2026-11-16T19:18:24.600937+00:00",
