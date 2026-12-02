@@ -1184,11 +1184,12 @@
     "a845af6d29516d9bac90fbfc643528c06d696d8a": {
       "createdAt": "2026-12-02T05:21:41.512342+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "a845af6d29516d9bac90fbfc643528c06d696d8a",
       "testRunId": 46816544229,
-      "updatedAt": "2026-12-02T05:34:55.912057+00:00"
+      "updatedAt": "2026-12-02T05:35:03.419010+00:00"
     },
     "ad697acff4f796128525c06b2bd6cc973adc67f5": {
       "createdAt": "2026-11-22T14:23:38.167092+00:00",
