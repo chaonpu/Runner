@@ -14,11 +14,11 @@
     "04585473fc65c02ef9960718461c99dda134a3f2": {
       "createdAt": "2026-12-02T09:03:24.934079+00:00",
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "test_verified",
       "route": "hosted",
       "sourceSha": "04585473fc65c02ef9960718461c99dda134a3f2",
       "testRunId": 46847168821,
-      "updatedAt": "2026-12-02T09:03:28.169022+00:00"
+      "updatedAt": "2026-12-02T09:17:08.378753+00:00"
     },
     "053f4338499c2ff0061d5a02f84912661cd04e11": {
       "createdAt": "2026-10-19T06:15:33.308630+00:00",
