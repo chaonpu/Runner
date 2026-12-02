@@ -2908,7 +2908,7 @@
       "signingRunId": 46818170459,
       "updateLog": "v3.5.4\n\u79fb\u9664\u5e02\u573a\u8ba8\u8bba\u7b5b\u9009\u680f\u4e0b\u65b9\u9010\u4e2a\u793e\u533a\u7684\u201c\u76f8\u5173\u8ba8\u8bba\u201d\u8bf4\u660e\uff0c\u8ba9\u5e16\u5b50\u5217\u8868\u66f4\u7d27\u51d1\u3002",
       "forceUpdate": false,
-      "phase": "prepared",
+      "phase": "dispatch_reserved",
       "publishRequest": {
         "sourceUrl": "https://github.com/chaonpu/Runner/releases/download/staged-apk-v3.5.4-signrun-46818170459/ziwuxilv-verified-v3.5.4.zip",
         "artifactSha256": "1c45eff5068531c5ac2652cefacd6987b09814898428f43aa26022d7a788d661",
