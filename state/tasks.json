@@ -1048,9 +1048,9 @@
       "route": "cloud",
       "runId": 46998766716,
       "sourceSha": "b641a45d33dba3f88f89ee8d7d2504021057598f",
-      "status": "awaiting_effect_verification",
+      "status": "verified",
       "task": "stock_us",
-      "updatedAt": "2026-12-02T23:56:57.012252+00:00",
+      "updatedAt": "2026-12-02T23:57:01.602543+00:00",
       "workflow": "run-us.yml"
     }
   ]
