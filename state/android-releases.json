@@ -2974,7 +2974,12 @@
         "updateLog": "v3.5.6\n\u6211\u7684\u9875\u9876\u680f\u652f\u6301\u6a21\u5f0f\u5207\u6362\uff0c\u81ea\u9009\u641c\u7d22\u652f\u6301\u4e00\u952e\u6e05\u7a7a\u548c\u5386\u53f2\u8bb0\u5f55\u7ba1\u7406\uff0c\u5e7f\u573a\u6392\u5e8f\u56fa\u5b9a\u5728\u5206\u7c7b\u53f3\u4fa7\uff0c\u901a\u77e5\u9875\u79fb\u9664\u516c\u5171\u9876\u680f\uff0c\u6536\u76ca\u9875\u7d27\u51d1\u5c55\u793a\u5e02\u573a\u72b6\u6001\u4e0e\u6536\u76ca\u65e5\u671f\u3002",
         "forceUpdate": false
       },
-      "publicRunId": 46868487178
+      "publicRunId": 46868487178,
+      "stagingCleanup": {
+        "status": "deleted",
+        "tag": "staged-apk-v3.5.6-signrun-46862542998",
+        "releaseId": 466184936
+      }
     }
   }
 }
