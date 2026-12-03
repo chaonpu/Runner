@@ -1,4 +1,4 @@
-"""Weekly retirement of inactive GitHub Actions definitions and their completed runs."""
+"""Weekly cleanup of inactive, manually triggered temporary tests."""
 import argparse
 import base64
 from collections import defaultdict
@@ -21,6 +21,8 @@ ENTRY = ROOT + '/' + PREFIX + 'private-history-cleanup.yml@refs/heads/main'
 AGE = timedelta(days=30)
 RUN_LIMIT = 500  # Per repository and execution. A subsequent scan handles the remainder.
 OWNERS = {'chaonpu': 'CHAONPU_TOKEN', 'anwpustudent-lab': 'TEST_TOKEN', 'ZIWUXILV': 'DATABASE_TOKEN'}
+SOURCE_TOKENS = {'chaonpu': 'CHAONPU_SOURCE_TOKEN', 'anwpustudent-lab': 'TEST_SOURCE_TOKEN',
+                 'ZIWUXILV': 'DATABASE_SOURCE_TOKEN'}
 KNOWN = {ROOT, 'chaonpu/Stock', 'chaonpu/ziwuxilv-android', 'chaonpu/ziwuxilv',
          'anwpustudent-lab/Test', 'ZIWUXILV/database'}
 # Dispatches made by Python, producer/consumer checks, and recovery evidence can
@@ -34,12 +36,23 @@ PINNED = {
                       'production-readiness-cloud-us.yml', 'production-publish-recovery-a.yml',
                       'production-publish-recovery-us.yml', 'runner-admission-regression.yml',
                       'verify-database-push.yml'},
-    'anwpustudent-lab/Test': {'android-cloud-verified.yml', 'test-self-hosted.yml'},
+    'anwpustudent-lab/Test': {'android-cloud-verified.yml', 'test-self-hosted.yml',
+                             'complete-source-compile.yml', 'market-live-changes.yml',
+                             'private-git-api-transport-check.yml', 'private-large-blob-transfer-check.yml',
+                             'private-release-readback.yml'},
     'chaonpu/ziwuxilv-android': {'cloud-signing-verified-handoff.yml',
                                  'windows-signing-verified-handoff.yml'},
     'chaonpu/ziwuxilv': {'publish-android-release.yml', 'android-publication-guard-tests.yml',
-                        'calendar-sync.yml', 'calendar-watchdog.yml'},
+                        'calendar-sync.yml', 'calendar-watchdog.yml', 'community-media-upload.yml',
+                        'community-media-tests.yml', 'profile-update.yml', 'profile-tests.yml',
+                        'access-state.yml', 'discussion-retention.yml', 'image-lifecycle.yml'},
 }
+APP_REPOS = {'anwpustudent-lab/test', 'chaonpu/ziwuxilv-android', 'chaonpu/ziwuxilv'}
+TEMPORARY = re.compile(r'(?<![a-z0-9])(?:temp(?:orary)?|one[-_ ]?(?:off|shot|time)|once)(?![a-z0-9])|临时|一次性', re.I)
+TEST = re.compile(r'(?<![a-z0-9])(?:tests?|probe|diagnostic|smoke|verify|verification|check|regression)(?![a-z0-9])|测试|探针|验证|诊断', re.I)
+APP_USE = re.compile(r'android|\.apk\b|gradlew?|keystore|signing|release[-_ ](?:bundle|source)|'
+                     r'app/(?:src|build)|community[-_ ]media|profile[-_ ](?:update|registry)|'
+                     r'应用构建|应用发布|签名|行情图表|社区图片|用户资料', re.I)
 FILE = re.compile(r'\.github/workflows/[^/\x00-\x1f\x7f]+?\.ya?ml')
 REPO = re.compile(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+')
 SHA = re.compile(r'[0-9a-f]{40}')
@@ -152,16 +165,18 @@ def discover(owner, token):
 
 
 class Repository:
-    def __init__(self, name, token, runner_token=None):
+    def __init__(self, name, token, source_token=None, runner_token=None):
         require(REPO.fullmatch(name) and name.split('/')[0] in OWNERS, 'repository_out_of_scope')
         self.name = name
         self.key = name.lower()
         self.token = token
-        self.read_token = runner_token or token
+        self.actions_token = runner_token or token
+        self.source_token = runner_token or source_token or token
         self.base = '/repos/' + name
 
     def get(self, path, **kwargs):
-        return request(self.read_token, self.base + path, **kwargs)
+        token = self.actions_token if path.startswith('/actions/') else self.source_token
+        return request(token, self.base + path, **kwargs)
 
     def metadata(self):
         data = self.get('')
@@ -197,6 +212,15 @@ class Repository:
         require(blob['sha'] == sha and blob['encoding'] == 'base64', 'workflow_blob_mismatch')
         return yaml.load(base64.b64decode(blob['content']), Loader=yaml.BaseLoader)
 
+    def historical_definition(self, path, sha):
+        if not sha or not SHA.fullmatch(sha):
+            return None
+        item = self.get('/contents/' + quote(path, safe='/') + '?ref=' + sha, missing=True)
+        if item is None:
+            return None
+        require(item.get('path') == path and item.get('encoding') == 'base64', 'historical_definition_unverified')
+        return yaml.load(base64.b64decode(item['content']), Loader=yaml.BaseLoader)
+
     def changed(self, branch, path):
         commits = self.get('/commits?' + urlencode({'sha': branch, 'path': path, 'per_page': 1}))
         require(isinstance(commits, list) and commits, 'file_history_unavailable')
@@ -212,7 +236,7 @@ class Repository:
 
     def delete_run(self, rid):
         require(type(rid) is int and rid > 0, 'invalid_run_id')
-        request(self.read_token, self.base + f'/actions/runs/{rid}', method='DELETE')
+        request(self.actions_token, self.base + f'/actions/runs/{rid}', method='DELETE')
 
 
 @dataclass
@@ -222,6 +246,8 @@ class Activity:
     calls: set = field(default_factory=set)
     used: dict = field(default_factory=dict)
     registered: dict = field(default_factory=dict)
+    automatic: set = field(default_factory=set)
+    revisions: dict = field(default_factory=lambda: defaultdict(set))
 
 
 def run_time(run):
@@ -256,6 +282,9 @@ def inventory(repo):
             if not path:
                 continue  # GitHub-managed entries such as dynamic/pages have no repository YAML.
             key = (repo.key, path)
+            if run.get('event') != 'workflow_dispatch':
+                activity.automatic.add(key)
+            activity.revisions[key].add(run.get('head_sha'))
             when = run_time(run)
             wid = run['workflow_id']
             require(type(wid) is int and wid > 0, 'invalid_workflow_id')
@@ -279,6 +308,7 @@ class Project:
     definitions: dict
     activity: Activity
     private: bool
+    old_definitions: dict = field(default_factory=dict)
 
 
 def triggers(value):
@@ -287,6 +317,34 @@ def triggers(value):
     if isinstance(value, list):
         return dict.fromkeys(value)
     return value or {}
+
+
+def temporary_test(repo_key, path, doc):
+    if not isinstance(doc, dict) or set(triggers(doc.get('on'))) != {'workflow_dispatch'}:
+        return False
+    name = path.removeprefix(PREFIX) + ' ' + str(doc.get('name', ''))
+    if APP_USE.search(name) or APP_USE.search(str(doc.get('jobs', {}))):
+        return False
+    env = doc.get('env') or {}
+    marker = env.get('RUNNER_CLEANUP_CLASS') if isinstance(env, dict) else None
+    if marker == 'temporary-test':
+        return True  # Explicit opt-in for an independent, disposable manual test.
+    return repo_key not in APP_REPOS and bool(TEMPORARY.search(name) and TEST.search(name))
+
+
+def confirmed_temporary(project, path):
+    key = (project.repo.key, path)
+    if path in project.definitions and not temporary_test(key[0], path, project.definitions[path]):
+        return False
+    # A manually started run alone says nothing about the triggers or purpose
+    # of a retired workflow. Check the actual YAML at every observed revision.
+    for sha in project.activity.revisions.get(key, ()):
+        cache_key = (path, sha)
+        if cache_key not in project.old_definitions:
+            project.old_definitions[cache_key] = project.repo.historical_definition(path, sha)
+        if not temporary_test(key[0], path, project.old_definitions[cache_key]):
+            return False
+    return path in project.definitions or bool(project.activity.revisions.get(key))
 
 
 def graph(projects):
@@ -300,6 +358,7 @@ def graph(projects):
     used, related, calls, names, listeners = {}, defaultdict(set), set(), defaultdict(set), []
     for project in projects:
         act = project.activity
+        protected.update(act.automatic)
         for key, when in act.used.items():
             used[key] = max(used.get(key, OLDEST), when)
         for aliases in act.aliases.values():
@@ -309,8 +368,11 @@ def graph(projects):
         calls.update(act.calls)
         for path, doc in project.definitions.items():
             key = (project.repo.key, path)
+            if not temporary_test(key[0], path, doc):
+                protected.add(key)
             names[(key[0], doc.get('name', path))].add(key)
-            for job in (doc.get('jobs') or {}).values():
+            jobs = doc.get('jobs') or {}
+            for job in jobs.values() if isinstance(jobs, dict) else ():
                 called = workflow_ref(key[0], job.get('uses')) if isinstance(job, dict) else None
                 if called:
                     calls.add((key, called))
@@ -367,7 +429,7 @@ def plan(project, protected, used, cutoff, complete_inventory=True):
         sha = project.files.get(path)
         if sha:
             last = max(last, project.activity.registered.get(key, OLDEST), repo.changed(project.branch, path))
-        if OLDEST < last < cutoff:
+        if OLDEST < last < cutoff and confirmed_temporary(project, path):
             result.append(Candidate(path, sha, project.activity.runs.get(key, {}), last))
     return result
 
@@ -407,8 +469,10 @@ def recheck(project, projects, candidate, cutoff, *, file_removed=False):
     expected_sha = None if file_removed else candidate.sha
     if project.files.get(candidate.path) != expected_sha:
         return False
-    return not expected_sha or max(project.activity.registered.get(key, OLDEST),
-                                   repo.changed(project.branch, candidate.path)) < cutoff
+    if expected_sha and max(project.activity.registered.get(key, OLDEST),
+                            repo.changed(project.branch, candidate.path)) >= cutoff:
+        return False
+    return confirmed_temporary(project, candidate.path)
 
 
 def apply(project, projects, selected, cutoff, row):
@@ -437,7 +501,7 @@ def apply(project, projects, selected, cutoff, row):
             require(live['id'] == rid and live['workflow_id'] == wid
                     and live['repository']['full_name'].lower() == repo.key
                     and workflow_path(live['path']) == candidate.path, 'run_identity_changed')
-            if run_time(live) >= cutoff:
+            if live.get('event') != 'workflow_dispatch' or run_time(live) >= cutoff:
                 row['skippedAfterRecheck'] += 1
                 break
             repo.delete_run(rid)
@@ -452,7 +516,7 @@ def report(rows, errors, execute, cutoff):
     Path('private-history-cleanup-result.json').write_text(json.dumps(result, indent=2) + '\n')
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
-            out.write('### 每周工作流清理' + ('（执行）' if execute else '（只读预览）') + '\n\n')
+            out.write('### 每周临时测试清理' + ('（执行）' if execute else '（只读预览）') + '\n\n')
             out.write(f'截止时间为 {cutoff:%Y-%m-%d %H:%M:%S} UTC。\n\n')
             out.write('| 仓库 | 状态 | 候选定义 / 记录 | 已删定义 / 记录 | 延后记录 |\n'
                       '|---|---|---:|---:|---:|\n')
@@ -478,6 +542,7 @@ def main():
             errors[owner] = str(exc) if isinstance(exc, Stop) else 'invalid_repository_list'
     for name in sorted(names):
         repo = Repository(name, os.environ.get(OWNERS[name.split('/')[0]]),
+                          os.environ.get(SOURCE_TOKENS[name.split('/')[0]]),
                           os.environ.get('RUNNER_ACTIONS_TOKEN') if name == ROOT else None)
         row = rows[name] = dict(repository=name if name in KNOWN else f'{name.split("/")[0]}/(discovered)',
                                 status='incomplete', reason='', candidateFiles=0, candidateRuns=0,

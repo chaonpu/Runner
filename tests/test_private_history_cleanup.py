@@ -16,7 +16,8 @@ SHA = '1' * 40
 
 def run(repo, path=PATH, rid=123, wid=456, when=OLD, status='completed', refs=()):
     return dict(id=rid, path=path, status=status, workflow_id=wid, repository={'full_name': repo},
-                created_at=OLD.isoformat(), updated_at=when.isoformat(), run_started_at=OLD.isoformat(),
+                event='workflow_dispatch', head_sha=SHA, created_at=OLD.isoformat(),
+                updated_at=when.isoformat(), run_started_at=OLD.isoformat(),
                 referenced_workflows=[{'path': ref} for ref in refs])
 
 
@@ -24,7 +25,9 @@ class FakeRepo:
     def __init__(self, name='chaonpu/Stock', files=None, runs=()):
         self.name, self.key = name, name.lower()
         self.blobs = dict(files or {})
-        self.docs = {sha: {'jobs': {}} for sha in self.blobs.values()}
+        self.temp = {'on': 'workflow_dispatch', 'name': 'Temporary test', 'jobs': {}}
+        self.docs = {sha: self.temp for sha in self.blobs.values()}
+        self.historical = {SHA: self.temp}
         self.runs = {r['id']: r for r in runs}
         self.dates = {path: OLD for path in self.blobs}
         self.registrations = []
@@ -57,6 +60,9 @@ class FakeRepo:
 
     def definition(self, sha):
         return self.docs[sha]
+
+    def historical_definition(self, path, sha):
+        return self.historical.get(sha)
 
     def changed(self, branch, path):
         assert branch == self.branch
@@ -193,6 +199,51 @@ class CleanupTests(unittest.TestCase):
         self.repo.branch = 'new'
         with self.assertRaisesRegex(c.Stop, 'default_branch_changed'):
             self.apply()
+
+    def test_automatic_triggers_protect_definitions_and_every_record(self):
+        self.repo.runs[123] = run(self.repo.name)
+        for event in ('push', 'schedule', 'workflow_call', 'workflow_run', 'pull_request',
+                      'issues', 'issue_comment', 'repository_dispatch'):
+            self.repo.docs[SHA] = dict(self.repo.temp, on={'workflow_dispatch': {}, event: {}})
+            self.assertEqual(self.stage(), [])
+        self.repo.docs[SHA] = self.repo.temp
+        self.repo.runs[123]['event'] = 'push'
+        self.assertEqual(self.stage(), [])
+
+    def test_manual_business_app_and_unclassified_workflows_are_kept(self):
+        for name in ('Community image upload', 'Profile Registry update', 'Deploy production'):
+            self.repo.docs[SHA] = {'on': 'workflow_dispatch', 'name': name}
+            self.assertEqual(self.stage(), [])
+        temp = dict(self.repo.temp, env={'RUNNER_CLEANUP_CLASS': 'temporary-test'})
+        for name in ('Temporary APK signing test', 'One-shot Android build test'):
+            self.repo.docs[SHA] = dict(temp, name=name)
+            self.assertEqual(self.stage(), [])
+        # App repositories require an explicit opt-in even for names resembling temporary tests.
+        app = FakeRepo('chaonpu/ziwuxilv', {PATH: SHA})
+        self.assertEqual(self.stage(app), [])
+        app.docs[SHA] = temp
+        self.assertEqual(len(self.stage(app)), 1)
+        for filename in ('community-media-upload.yml','profile-tests.yml','profile-update.yml'):
+            self.assertIn(filename, c.PINNED[app.name])
+
+    def test_retired_manual_record_needs_only_temporary_manual_source_at_all_commits(self):
+        self.repo.blobs.clear()
+        self.repo.runs[123] = run(self.repo.name)
+        self.repo.runs[124] = dict(run(self.repo.name, rid=124), head_sha='2'*40)
+        self.assertEqual(self.stage(), [])
+        for doc in ({'on': ['push','workflow_dispatch'], 'name': 'Temporary test'},
+                    {'on': 'workflow_dispatch', 'name': 'User settings'}):
+            self.repo.historical['2'*40] = doc
+            self.assertEqual(self.stage(), [])
+        self.repo.historical['2'*40] = self.repo.temp
+        self.assertEqual(len(self.stage()), 1)
+
+    def test_marker_does_not_override_automatic_triggers_or_app_build_steps(self):
+        doc = {'name': 'Temporary test', 'on': ['workflow_dispatch', 'push'],
+               'env': {'RUNNER_CLEANUP_CLASS': 'temporary-test'}}
+        self.assertFalse(c.temporary_test('chaonpu/new', PATH, doc))
+        doc.update(on='workflow_dispatch', jobs={'build': {'steps': [{'run': './gradlew assembleRelease'}]}})
+        self.assertFalse(c.temporary_test('chaonpu/new', PATH, doc))
 
     def test_newly_registered_with_an_old_commit_is_kept(self):
         self.repo.registrations = [{'id': 456, 'path': PATH, 'created_at': NOW.isoformat()}]

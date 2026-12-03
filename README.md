@@ -6,7 +6,7 @@
 条件补检，无需给Runner新增公开日历仓写令牌。日历周检查超过8天、第四季度
 已支持解析且缺少下一年度的日检查超过48小时会要求补检；无解析器的来源仅每周监测。
 
-RUNNER 保留以下 **4 个手动业务工作流**，另有每周闲置工作流清理、交易日历巡检和生产结果恢复，共 **7 个工作流**。手动入口从 Actions → 选择工作流 → **Run workflow** → 分支 `main` 启动，仅仓库所有者 `chaonpu` 可以执行。策略、构建和发布没有 push 或定时派发入口。
+RUNNER 保留以下 **4 个手动业务工作流**，另有每周临时测试工作流清理、交易日历巡检和生产结果恢复，共 **7 个工作流**。手动入口从 Actions → 选择工作流 → **Run workflow** → 分支 `main` 启动，仅仓库所有者 `chaonpu` 可以执行。策略、构建和发布没有 push 或定时派发入口。
 
 | 工作流 | 作用 | 入口 |
 | --- | --- | --- |
@@ -71,13 +71,13 @@ RUNNER 保留以下 **4 个手动业务工作流**，另有每周闲置工作流
 
 ## 维护与验证
 
-[闲置工作流及记录清理（每周）](https://github.com/chaonpu/Runner/actions/workflows/private-history-cleanup.yml) 在北京时间每周日 **04:30** 自动执行（UTC 周六 20:30）。手动入口默认 `dry_run=true`，可随时预览。清除勾选会执行删除。
+[临时测试工作流及记录清理（每周）](https://github.com/chaonpu/Runner/actions/workflows/private-history-cleanup.yml) 在北京时间每周日 **04:30** 自动执行（UTC 周六 20:30）。手动入口默认 `dry_run=true`，可随时预览。清除勾选会执行删除。
 
-每次分页枚举 `chaonpu`、`anwpustudent-lab` 两个账户名下和 `ZIWUXILV` 组织的仓库，并逐个核对当前已知的六仓：Runner、Stock、ziwuxilv、ziwuxilv-android、Test 和 database。仓库默认分支上的工作流定义与所有分支的运行记录共同参与判断。最近修改定义、运行、重跑或更新运行状态均算使用，严格超过连续 30 天才可清理。排队及运行中的工作流保留全部历史。从未运行的定义取最近一次修改该文件的提交时间。已移除定义的工作流也可清理遗留的已完成记录。
+每次分页枚举 `chaonpu`、`anwpustudent-lab` 两个账户名下和 `ZIWUXILV` 组织的仓库，并逐个核对当前已知的六仓：Runner、Stock、ziwuxilv、ziwuxilv-android、Test 和 database。仓库默认分支上的工作流定义与所有分支的运行记录共同参与判断。只清理已确认与 APP 构建及线上使用无关、仅支持手动派发的临时测试。定时、推送、PR、可复用调用等自动入口及所有常规业务流程均保留。最近修改定义、运行、重跑或更新运行状态均算使用，严格超过连续 30 天才可清理。排队及运行中的工作流保留全部历史。从未运行的定义取最近一次修改该文件的提交时间。已移除定义的工作流按各次运行的原始提交检查 YAML，有自动触发记录、历史定义不可读或用途不明时保留全部记录。
 
-永久保留 Runner 现有七个工作流及其生产链的全部运行记录，包括两市策略、云端与 Windows 预检、发布恢复、APK 构建签名与公开发布、交易日历更新与补检。清理器也会追踪可复用工作流调用和 `workflow_run` 关系。执行前重读活动及文件身份，按默认分支和已核实的文件 SHA 删除定义，随后清理对应记录。每仓每次最多删除 500 条运行记录，余量下周继续。摘要及 7 天计数报告列出候选、实删、延后及读取失败的仓库，私有仓库只输出计数。
+永久保留 Runner 现有七个工作流及其生产链的全部运行记录，包括两市策略、云端与 Windows 预检、发布恢复、APK 构建签名与公开发布、交易日历更新与补检。APP 的社区图片上传、资料更新、相关测试和构建传输验收均受保护。独立手动测试可在工作流顶层 `env` 设置 `RUNNER_CLEANUP_CLASS: temporary-test` 声明可清理；其余非 APP 仓也识别名称或路径同时明确标注“一次性 / 临时”和“测试 / 诊断”的手动流程。清理器也会追踪可复用工作流调用和 `workflow_run` 关系。执行前重读活动及文件身份，按默认分支和已核实的文件 SHA 删除定义，随后清理对应记录。每仓每次最多删除 500 条运行记录，余量下周继续。摘要及 7 天计数报告列出候选、实删、延后及读取失败的仓库，私有仓库只输出计数。
 
-账户令牌复用 `CHAONPU_ACTIONS_READ_TOKEN` 和 `TEST_ACTIONS_READ_TOKEN`。可用 Runner 仓库的 `CHAONPU_CLEANUP_TOKEN`、`TEST_CLEANUP_TOKEN`、`ZIWUXILV_CLEANUP_TOKEN` 分别指定两个账户和组织的清理凭据。覆盖新私有仓库需令牌有该仓访问权。预览需 Metadata、Contents、Actions 读权限，实际删除运行需 Actions 写权限，删除工作流文件需 Contents 和 Workflows 写权限，默认分支还须允许相应提交。权限不足会在该仓的结果中标明。删除运行也会删除该运行附带的日志和产物。
+运行记录使用 `CHAONPU_ACTIONS_READ_TOKEN` 和 `TEST_ACTIONS_READ_TOKEN`。私有定义使用两个账户对应的 `*_SOURCE_READ_TOKEN`。可用 Runner 仓库的 `CHAONPU_CLEANUP_TOKEN`、`TEST_CLEANUP_TOKEN`、`ZIWUXILV_CLEANUP_TOKEN` 分别指定两个账户和组织的清理凭据。覆盖新私有仓库需令牌有该仓访问权。预览需 Metadata、Contents、Actions 读权限，实际删除运行需 Actions 写权限，删除工作流文件需 Contents 和 Workflows 写权限，默认分支还须允许相应提交。权限不足会在该仓的结果中标明。删除运行也会删除该运行附带的日志和产物。
 
 维护者在本地运行：`python3 -m unittest discover -s tests -p 'test_*.py' -v`。当前交易所日历覆盖 2026 年，跨年需先更新 `config/exchange_schedule_2026.json`，覆盖不足时系统停止执行。
 

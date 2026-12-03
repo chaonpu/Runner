@@ -1,4 +1,4 @@
-name: 闲置工作流及记录清理（每周）
+name: 临时测试工作流及记录清理（每周）
 
 on:
   schedule:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: '仅预览候选工作流定义及运行记录'
+        description: '仅预览超过 30 天的手动临时测试及其记录'
         type: boolean
         default: true
 
@@ -37,12 +37,15 @@ jobs:
             sudo apt-get install -y python3-yaml
           fi
           /usr/bin/python3 -m unittest discover -s tests -p test_private_history_cleanup.py -v
-      - name: Inspect repositories and retire inactive workflows
+      - name: Inspect repositories and clean confirmed temporary tests
         env:
           RUNNER_ACTIONS_TOKEN: ${{ github.token }}
           CHAONPU_TOKEN: ${{ secrets.CHAONPU_CLEANUP_TOKEN || secrets.CHAONPU_ACTIONS_READ_TOKEN }}
           TEST_TOKEN: ${{ secrets.TEST_CLEANUP_TOKEN || secrets.TEST_ACTIONS_READ_TOKEN }}
           DATABASE_TOKEN: ${{ secrets.ZIWUXILV_CLEANUP_TOKEN || secrets.CHAONPU_CLEANUP_TOKEN || secrets.CHAONPU_ACTIONS_READ_TOKEN }}
+          CHAONPU_SOURCE_TOKEN: ${{ secrets.CHAONPU_CLEANUP_TOKEN || secrets.CHAONPU_SOURCE_READ_TOKEN || secrets.CHAONPU_ACTIONS_READ_TOKEN }}
+          TEST_SOURCE_TOKEN: ${{ secrets.TEST_CLEANUP_TOKEN || secrets.TEST_SOURCE_READ_TOKEN || secrets.TEST_ACTIONS_READ_TOKEN }}
+          DATABASE_SOURCE_TOKEN: ${{ secrets.ZIWUXILV_CLEANUP_TOKEN || secrets.CHAONPU_SOURCE_READ_TOKEN || secrets.CHAONPU_CLEANUP_TOKEN || secrets.CHAONPU_ACTIONS_READ_TOKEN }}
           EXECUTE: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
         run: |
           args=()
