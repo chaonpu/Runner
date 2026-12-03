@@ -3097,7 +3097,18 @@
       "signingRunId": 47070664398,
       "updateLog": "v3.6.1\n\u4fee\u590d BRK.A\u3001BRK.B\u3001BF.B \u7b49\u5e26\u70b9\u7f8e\u80a1\u4ee3\u7801\u65e0\u6cd5\u52a0\u8f7d\u4e1c\u65b9\u8d22\u5bcc\u524d\u590d\u6743\u65e5 K \u7684\u95ee\u9898\u3002\u56fe\u8868\u6309\u80a1\u4efd\u7c7b\u522b\u6838\u5bf9\u5386\u53f2\u6570\u636e\uff0c\u7b56\u7565\u4fe1\u53f7\u4f7f\u7528\u5bf9\u5e94\u7c7b\u522b\u7684 K \u7ebf\u3002",
       "forceUpdate": false,
-      "phase": "staging_reserved"
+      "phase": "prepared",
+      "publishRequest": {
+        "sourceUrl": "https://github.com/chaonpu/Runner/releases/download/staged-apk-v3.6.1-signrun-47070664398/ziwuxilv-verified-v3.6.1.zip",
+        "artifactSha256": "8f1b27adf8b55b1b750dd81b0b425d960df9f83ea433d3f7355ab7f686abbdd7",
+        "sourceCommit": "37889c0665d1c28179c0b8450dc8097912ad5a63",
+        "versionName": "3.6.1",
+        "versionCode": 245,
+        "apkSha256": "0f0ab3d9545db15d966b83a4a807f891d17c20880da53f64d0802749eea5f3b2",
+        "signingCertificateSha256": "bef3f5cbb2989734f20740eddaac3e105dfecb6c63ea9275e178eedd892ec105",
+        "updateLog": "v3.6.1\n\u4fee\u590d BRK.A\u3001BRK.B\u3001BF.B \u7b49\u5e26\u70b9\u7f8e\u80a1\u4ee3\u7801\u65e0\u6cd5\u52a0\u8f7d\u4e1c\u65b9\u8d22\u5bcc\u524d\u590d\u6743\u65e5 K \u7684\u95ee\u9898\u3002\u56fe\u8868\u6309\u80a1\u4efd\u7c7b\u522b\u6838\u5bf9\u5386\u53f2\u6570\u636e\uff0c\u7b56\u7565\u4fe1\u53f7\u4f7f\u7528\u5bf9\u5e94\u7c7b\u522b\u7684 K \u7ebf\u3002",
+        "forceUpdate": false
+      }
     }
   }
 }
