@@ -362,6 +362,15 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(c.workflow_path(c.PREFIX+'旧任务@2026.yaml@refs/heads/a'), c.PREFIX+'旧任务@2026.yaml')
         self.assertIsNone(c.workflow_path('dynamic/pages/pages-build-deployment'))
 
+    def test_actions_and_workflow_file_credentials_follow_the_endpoint(self):
+        repo = c.Repository('chaonpu/Stock', 'actions', 'source')
+        with patch.object(c, 'request', return_value={'commit': {'sha': SHA}}) as api:
+            repo.get('/git/trees/main')
+            repo.get('/actions/runs')
+            repo.delete_file('production', PATH, SHA)
+            repo.delete_run(123)
+        self.assertEqual([call.args[0] for call in api.call_args_list], ['source', 'actions', 'source', 'actions'])
+
 
 if __name__ == '__main__':
     unittest.main()

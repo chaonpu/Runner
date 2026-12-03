@@ -50,7 +50,8 @@ PINNED = {
 APP_REPOS = {'anwpustudent-lab/test', 'chaonpu/ziwuxilv-android', 'chaonpu/ziwuxilv'}
 TEMPORARY = re.compile(r'(?<![a-z0-9])(?:temp(?:orary)?|one[-_ ]?(?:off|shot|time)|once)(?![a-z0-9])|临时|一次性', re.I)
 TEST = re.compile(r'(?<![a-z0-9])(?:tests?|probe|diagnostic|smoke|verify|verification|check|regression)(?![a-z0-9])|测试|探针|验证|诊断', re.I)
-APP_USE = re.compile(r'android|\.apk\b|gradlew?|keystore|signing|release[-_ ](?:bundle|source)|'
+APP_USE = re.compile(r'android|(?<![a-z])apk(?![a-z])|gradlew?|keystore|signing|release[-_ ](?:bundle|source)|'
+                     r'app[-_ /]*(?:build|release|publish|client|构建|发布|使用)|chaonpu/ziwuxilv|anwpustudent-lab/test|'
                      r'app/(?:src|build)|community[-_ ]media|profile[-_ ](?:update|registry)|'
                      r'应用构建|应用发布|签名|行情图表|社区图片|用户资料', re.I)
 FILE = re.compile(r'\.github/workflows/[^/\x00-\x1f\x7f]+?\.ya?ml')
@@ -169,9 +170,9 @@ class Repository:
         require(REPO.fullmatch(name) and name.split('/')[0] in OWNERS, 'repository_out_of_scope')
         self.name = name
         self.key = name.lower()
-        self.token = token
         self.actions_token = runner_token or token
-        self.source_token = runner_token or source_token or token
+        self.file_token = source_token or token
+        self.source_token = runner_token or self.file_token
         self.base = '/repos/' + name
 
     def get(self, path, **kwargs):
@@ -229,7 +230,7 @@ class Repository:
     def delete_file(self, branch, path, sha):
         require(FILE.fullmatch(path) and SHA.fullmatch(sha), 'invalid_workflow_delete')
         require(path.removeprefix(PREFIX) not in PINNED.get(self.name, ()), 'protected_workflow')
-        result = request(self.token, self.base + '/contents/' + quote(path, safe='/'),
+        result = request(self.file_token, self.base + '/contents/' + quote(path, safe='/'),
                          method='DELETE', body={'branch': branch, 'sha': sha,
                          'message': 'Retire inactive Actions workflow ' + path.removeprefix(PREFIX)})
         require(isinstance(result, dict) and SHA.fullmatch(result['commit']['sha']), 'delete_unconfirmed')
@@ -248,6 +249,7 @@ class Activity:
     registered: dict = field(default_factory=dict)
     automatic: set = field(default_factory=set)
     revisions: dict = field(default_factory=lambda: defaultdict(set))
+    count: int = 0
 
 
 def run_time(run):
@@ -297,6 +299,7 @@ def inventory(repo):
                     activity.calls.add((key, called))
                     activity.used[called] = max(activity.used.get(called, OLDEST), when)
     require(len(seen) >= expected, 'incomplete_run_pages')
+    activity.count = len(seen)
     return activity
 
 
@@ -518,10 +521,11 @@ def report(rows, errors, execute, cutoff):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
             out.write('### 每周临时测试清理' + ('（执行）' if execute else '（只读预览）') + '\n\n')
             out.write(f'截止时间为 {cutoff:%Y-%m-%d %H:%M:%S} UTC。\n\n')
-            out.write('| 仓库 | 状态 | 候选定义 / 记录 | 已删定义 / 记录 | 延后记录 |\n'
-                      '|---|---|---:|---:|---:|\n')
+            out.write('| 仓库 | 状态 | 已核对定义 / 记录 | 候选定义 / 记录 | 已删定义 / 记录 | 延后记录 |\n'
+                      '|---|---|---:|---:|---:|---:|\n')
             for row in rows:
-                out.write('| {repository} | {status} {reason} | {candidateFiles} / {candidateRuns} | '
+                out.write('| {repository} | {status} {reason} | {scannedFiles} / {scannedRuns} | '
+                          '{candidateFiles} / {candidateRuns} | '
                           '{deletedFiles} / {deletedRuns} | {deferredRuns} |\n'.format(**row))
             for owner, reason in errors.items():
                 out.write(f'\n{owner} 仓库枚举未完成（{reason}）。\n')
@@ -536,19 +540,26 @@ def main():
     projects, rows, errors = [], {}, {}
     names = set(KNOWN)
     for owner, secret in OWNERS.items():
-        try:
-            names.update(discover(owner, os.environ.get(secret)))
-        except (Stop, KeyError, ValueError, TypeError) as exc:
-            errors[owner] = str(exc) if isinstance(exc, Stop) else 'invalid_repository_list'
+        tokens = {t for t in (os.environ.get(secret), os.environ.get(SOURCE_TOKENS[owner])) if t}
+        if not tokens:
+            errors[owner] = 'credential_missing'
+        for token in tokens:
+            try:
+                names.update(discover(owner, token))
+            except (Stop, KeyError, ValueError, TypeError) as exc:
+                errors[owner] = str(exc) if isinstance(exc, Stop) else 'invalid_repository_list'
     for name in sorted(names):
         repo = Repository(name, os.environ.get(OWNERS[name.split('/')[0]]),
                           os.environ.get(SOURCE_TOKENS[name.split('/')[0]]),
                           os.environ.get('RUNNER_ACTIONS_TOKEN') if name == ROOT else None)
         row = rows[name] = dict(repository=name if name in KNOWN else f'{name.split("/")[0]}/(discovered)',
-                                status='incomplete', reason='', candidateFiles=0, candidateRuns=0,
+                                status='incomplete', reason='', scannedFiles='—', scannedRuns='—',
+                                candidateFiles=0, candidateRuns=0,
                                 deletedFiles=0, deletedRuns=0, skippedAfterRecheck=0, deferredRuns=0)
         try:
-            projects.append(scan(repo))
+            project = scan(repo)
+            projects.append(project)
+            row.update(scannedFiles=len(project.files), scannedRuns=project.activity.count)
         except (Stop, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
             row['reason'] = str(exc) if isinstance(exc, Stop) else 'invalid_repository_inventory'
             if row['reason'] == 'repository_read_only':
