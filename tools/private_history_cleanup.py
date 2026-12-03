@@ -29,7 +29,7 @@ KNOWN = {ROOT, 'chaonpu/Stock', 'chaonpu/ziwuxilv-android', 'chaonpu/ziwuxilv',
 # be invisible to Actions' reusable-workflow graph. Keep historical paths too.
 PINNED = {
     ROOT: {'android-production.yml', 'android-publish.yml', 'calendar-health.yml',
-           'private-history-cleanup.yml', 'production-dispatch.yml',
+           'production-dispatch.yml',
            'reconcile-verified-holds.yml', 'stock-us.yml'},
     'chaonpu/Stock': {'run-a-share.yml', 'run-us.yml', 'production-readiness-a.yml',
                       'production-readiness-us.yml', 'production-readiness-cloud-a.yml',

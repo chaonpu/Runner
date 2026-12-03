@@ -1,4 +1,4 @@
-"""Allowlisted business, maintenance, health and recovery workflows."""
+"""Allowlisted business, health and recovery workflows."""
 from pathlib import Path
 import json
 import re
@@ -7,10 +7,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / '.github/workflows'
 MANUAL_ONLY = {'android-production.yml','android-publish.yml','production-dispatch.yml','stock-us.yml'}
-MAINTENANCE_ONLY = {'private-history-cleanup.yml'}
 HEALTH_ONLY = {'calendar-health.yml'}
 RECOVERY_ONLY = {'reconcile-verified-holds.yml'}
-ALLOWED_WORKFLOWS = MANUAL_ONLY | MAINTENANCE_ONLY | HEALTH_ONLY | RECOVERY_ONLY
+ALLOWED_WORKFLOWS = MANUAL_ONLY | HEALTH_ONLY | RECOVERY_ONLY
 
 
 def event_keys(text):
@@ -62,22 +61,6 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn('RECOVER_INTERRUPTED_TEST: ${{ inputs.recover_interrupted_test }}', text)
         self.assertIn('--recover-interrupted-test', text)
 
-    def test_maintenance_schedule_and_permissions(self):
-        text = (WORKFLOWS/'private-history-cleanup.yml').read_text()
-        self.assertEqual(event_keys(text), {'schedule', 'workflow_dispatch'})
-        self.assertIn("cron: '30 20 * * 6'", text)
-        self.assertIn("github.actor == 'chaonpu'", text)
-        self.assertIn("github.ref == 'refs/heads/main'", text)
-        self.assertIn('contents: read', text)
-        self.assertNotIn('contents: write', text)
-        self.assertIn('actions: write', text)
-        self.assertIn('cancel-in-progress: false', text)
-        self.assertIn('tools/private_history_cleanup.py', text)
-        self.assertIn('test_private_history_cleanup.py', text)
-        self.assertNotIn('scheduler.android_publish', text)
-        self.assertNotIn('scheduler.production_coordinator', text)
-        self.assertNotIn('scheduler.android_production', text)
-
     def test_calendar_health_is_read_only_and_cannot_dispatch_business(self):
         text = (WORKFLOWS/'calendar-health.yml').read_text()
         self.assertEqual(event_keys(text), {'schedule', 'workflow_dispatch', 'push'})
@@ -104,7 +87,7 @@ class WorkflowContractTests(unittest.TestCase):
             if event_keys(path.read_text()) - {'workflow_dispatch'}
         }
         self.assertEqual(
-            automatic, MAINTENANCE_ONLY | HEALTH_ONLY | RECOVERY_ONLY
+            automatic, HEALTH_ONLY | RECOVERY_ONLY
         )
 
     def test_recovery_workflow_has_explicitly_limited_write_scope(self):

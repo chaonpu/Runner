@@ -96,11 +96,7 @@ class CleanupTests(unittest.TestCase):
         c.apply(self.project, self.projects, self.selected, CUTOFF, row)
         return row
 
-    def test_weekly_schedule_and_owner_manual_preview(self):
-        import yaml
-        workflow = yaml.load((BASE/'.github/workflows/private-history-cleanup.yml').read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow['on']['schedule'], [{'cron': '30 20 * * 6'}])
-        self.assertEqual(workflow['on']['workflow_dispatch']['inputs']['dry_run']['default'], 'true')
+    def test_cleanup_context_validation(self):
         env = dict(GITHUB_EVENT_NAME='schedule', GITHUB_REPOSITORY=c.ROOT, GITHUB_WORKFLOW_REF=c.ENTRY,
                    GITHUB_REF='refs/heads/main', GITHUB_ACTOR='schedule-editor')
         c.validate_context(env)
