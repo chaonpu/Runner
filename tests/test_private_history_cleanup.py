@@ -1,172 +1,315 @@
-import copy
-import importlib.util
+from datetime import datetime, timedelta
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('cleanup', ROOT / 'tools/private_history_cleanup.py')
-c = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(c)
-REPO = 'chaonpu/Stock'
-OLD = '.github/workflows/retired.yml'
-CURRENT = '.github/workflows/run-a-share.yml'
+from tools import private_history_cleanup as c
+
+BASE = Path(__file__).resolve().parents[1]
+NOW = datetime(2026, 12, 4, 4, 30, tzinfo=c.UTC)
+CUTOFF = NOW - c.AGE
+OLD = CUTOFF - timedelta(seconds=1)
+PATH = c.PREFIX + 'old probe.yaml'
+SHA = '1' * 40
 
 
-class Tests(unittest.TestCase):
-    def run_item(self, path=OLD, status='completed', rid=123):
-        return {'id': rid, 'path': path, 'status': status, 'workflow_id': 456,
-                'repository': {'full_name': REPO}}
+def run(repo, path=PATH, rid=123, wid=456, when=OLD, status='completed', refs=()):
+    return dict(id=rid, path=path, status=status, workflow_id=wid, repository={'full_name': repo},
+                created_at=OLD.isoformat(), updated_at=when.isoformat(), run_started_at=OLD.isoformat(),
+                referenced_workflows=[{'path': ref} for ref in refs])
 
-    def simulate(self, runs, files=(), execute=True, live=None, changed=False,
-                 missing_registration=False, incomplete_after=False):
-        self.calls, self.deleted = [], set()
-        def api(token, repo, path, method='GET'):
-            self.calls.append((path, method))
-            if path.startswith('/actions/workflows?'):
-                n = sum(p.startswith('/actions/workflows?') for p, _ in self.calls)
-                if incomplete_after and n > 1:
-                    return {'workflows': []}
-                paths = set(files) | {'.github/workflows/' + p for p in c.REPOSITORIES[REPO]['keep']}
-                if changed and n > 1:
-                    paths.add(OLD)
-                return {'workflows': [{'path': p, 'state': 'active'} for p in paths]}
-            if path.startswith('/actions/workflows/'):
-                if missing_registration:
-                    return None
-                return {'id': 456, 'path': OLD, 'state': 'deleted'}
-            if '?' in path:
-                return {'workflow_runs': runs}
-            rid = int(path.rsplit('/', 1)[-1])
-            if method == 'DELETE':
-                self.deleted.add(rid)
-                return {}
-            if rid in self.deleted:
-                return None
-            return copy.deepcopy(live if live is not None else next(r for r in runs if r['id'] == rid))
-        with patch.object(c.time, 'sleep'):
-            return c.clean_repository(REPO, {'CHAONPU_ACTIONS_READ_TOKEN': 'fake'}, execute, api)
 
-    def test_retired_completed_run_is_deleted_and_absence_verified(self):
-        row = self.simulate([self.run_item()])
-        self.assertEqual(row['deleted'], 1)
-        self.assertEqual(self.calls[-2:], [('/actions/runs/123', 'DELETE'), ('/actions/runs/123', 'GET')])
+class FakeRepo:
+    def __init__(self, name='chaonpu/Stock', files=None, runs=()):
+        self.name, self.key = name, name.lower()
+        self.blobs = dict(files or {})
+        self.docs = {sha: {'jobs': {}} for sha in self.blobs.values()}
+        self.runs = {r['id']: r for r in runs}
+        self.dates = {path: OLD for path in self.blobs}
+        self.registrations = []
+        self.writes = []
+        self.branch = 'production'
+        self.archived = False
+        self.private = True
+        self.calls = []
 
-    def test_current_file_and_fixed_protection_both_prevent_deletion(self):
-        future = '.github/workflows/new-service.yml'
-        row = self.simulate([self.run_item(CURRENT), self.run_item(future, rid=124)], files=[future])
-        self.assertEqual(row['candidates'], 0)
-        self.assertFalse(self.deleted)
+    def metadata(self):
+        return {'default_branch': self.branch, 'archived': self.archived, 'disabled': False, 'private': self.private}
 
-    def test_running_queued_or_unrecognized_path_are_never_deleted(self):
-        row = self.simulate([self.run_item(status='in_progress'), self.run_item(status='queued', rid=124),
-                             self.run_item('external.yml', rid=125)])
-        self.assertEqual(row['candidates'], 0)
+    def get(self, endpoint, **kwargs):
+        self.calls.append(endpoint)
+        if endpoint == '/branches?per_page=1':
+            return [self.branch]
+        if endpoint.startswith('/actions/workflows?'):
+            return {'total_count': len(self.registrations), 'workflows': self.registrations}
+        if endpoint.startswith('/actions/runs?'):
+            page = int(endpoint.rsplit('=', 1)[-1])
+            values = list(self.runs.values())
+            return {'total_count': len(values), 'workflow_runs': values[(page-1)*100:page*100]}
+        if endpoint.startswith('/actions/runs/'):
+            return self.runs.get(int(endpoint.split('/')[-1]))
+        raise AssertionError(endpoint)
 
-    def test_preview_does_not_delete(self):
-        row = self.simulate([self.run_item()], execute=False)
-        self.assertEqual((row['status'], row['candidates'], row['deleted']), ('preview', 1, 0))
-        self.assertFalse(self.deleted)
+    def files(self, branch):
+        assert branch == self.branch
+        return self.blobs.copy()
 
-    def test_identity_mismatch_stops_before_delete(self):
-        live = self.run_item()
-        live['repository']['full_name'] = 'foreign/repo'
-        row = self.simulate([self.run_item()], live=live)
-        self.assertEqual(row['reason'], 'run_identity_mismatch')
-        self.assertFalse(self.deleted)
+    def definition(self, sha):
+        return self.docs[sha]
 
-    def test_recreated_workflow_stops_before_delete(self):
-        row = self.simulate([self.run_item()], changed=True)
-        self.assertEqual(row['skippedAfterRecheck'], 1)
-        self.assertFalse(self.deleted)
+    def changed(self, branch, path):
+        assert branch == self.branch
+        return self.dates[path]
 
-    def test_status_change_is_skipped_before_delete(self):
-        row = self.simulate([self.run_item()], live=self.run_item(status='in_progress'))
-        self.assertEqual(row['skippedAfterRecheck'], 1)
-        self.assertFalse(self.deleted)
+    def delete_file(self, branch, path, sha):
+        assert self.blobs[path] == sha and branch == self.branch
+        self.writes.append(('file', branch, path, sha))
+        del self.blobs[path]
 
-    def test_endpoints_cannot_modify_source_artifacts_or_releases(self):
-        for repo, path, method in [
-            ('ZIWUXILV/database', '/actions/runs/123', 'DELETE'),
-            (REPO, '/contents/file', 'DELETE'), (REPO, '/releases/123', 'DELETE'),
-            (REPO, '/actions/artifacts/123', 'DELETE'), (REPO, '/actions/runs/123/cancel', 'POST'),
-        ]:
-            with self.assertRaisesRegex(c.Stop, 'endpoint_forbidden'):
-                c.api('fake', repo, path, method)
+    def delete_run(self, rid):
+        self.writes.append(('run', rid))
+        del self.runs[rid]
 
-    def test_unreadable_workflow_inventory_cannot_authorize_cleanup(self):
-        def api(*args):
-            return None
-        row = c.clean_repository(REPO, {}, True, api)
-        self.assertEqual(row['reason'], 'workflow_inventory_unverified')
 
-    def test_incomplete_inventory_does_not_authorize_any_deletion(self):
-        with self.assertRaisesRegex(c.Stop, 'protected_workflow_inventory_incomplete'):
-            c.workflow_inventory(lambda *a: {'workflows': []}, REPO)
+class CleanupTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = FakeRepo(files={PATH: SHA})
+        self.sleep = patch.object(c.time, 'sleep').start()
+        self.addCleanup(patch.stopall)
 
-    def test_disabled_and_future_workflows_remain_protected(self):
-        entries = [{'path': '.github/workflows/' + p, 'state': 'active'}
-                   for p in c.REPOSITORIES[REPO]['keep']]
-        entries += [{'path': OLD, 'state': 'disabled_manually'}]
-        current = c.workflow_inventory(lambda *a: {'workflows': entries}, REPO)
-        self.assertIn(OLD, current)
+    def stage(self, *repos):
+        self.projects = [c.scan(repo) for repo in repos or (self.repo,)]
+        self.project = self.projects[0]
+        protected, used = c.graph(self.projects)
+        self.selected = c.plan(self.project, protected, used, CUTOFF)
+        return self.selected
 
-    def test_missing_registration_still_requires_complete_current_inventory(self):
-        row = self.simulate([self.run_item()], missing_registration=True, incomplete_after=True)
-        self.assertEqual(row['reason'], 'protected_workflow_inventory_incomplete')
-        self.assertFalse(self.deleted)
+    def apply(self):
+        row = dict(deletedFiles=0, deletedRuns=0, deferredRuns=0, skippedAfterRecheck=0)
+        c.apply(self.project, self.projects, self.selected, CUTOFF, row)
+        return row
 
-    def test_explicit_stale_runner_records_need_default_branch_absence(self):
-        repo = 'chaonpu/Runner'
-        keep = c.REPOSITORIES[repo]['keep']
-        names = c.STALE_RETIRED[repo]
-        self.assertEqual(len(names), 7)
-        self.assertNotIn('.github/workflows/stock-us.yml', names)
-        for path in names:
-            endpoint = '/contents/' + path + '?ref=main'
-            self.assertTrue(c.permitted(repo, endpoint, 'GET'))
-            self.assertFalse(c.permitted(repo, endpoint, 'DELETE'))
-            self.assertFalse(c.permitted(REPO, endpoint, 'GET'))
-            run = {'status': 'completed', 'path': path}
-            self.assertFalse(c.eligible(run, {path}, keep))
-            self.assertTrue(c.eligible(run, {path}, keep, {path}))
-            self.assertFalse(c.eligible(dict(run, status='in_progress'), {path}, keep, {path}))
-        self.assertFalse(c.permitted(repo, '/contents/.github/workflows/stock-us.yml?ref=main', 'GET'))
-
-    def test_push_can_only_preview(self):
-        env = {'GITHUB_REPOSITORY': c.ROOT, 'GITHUB_REF': 'refs/heads/main',
-               'GITHUB_WORKFLOW_REF': c.WORKFLOW, 'GITHUB_ACTOR': 'chaonpu', 'GITHUB_EVENT_NAME': 'push'}
-        c.validate_context(env, False)
+    def test_weekly_schedule_and_owner_manual_preview(self):
+        import yaml
+        workflow = yaml.load((BASE/'.github/workflows/private-history-cleanup.yml').read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow['on']['schedule'], [{'cron': '30 20 * * 6'}])
+        self.assertEqual(workflow['on']['workflow_dispatch']['inputs']['dry_run']['default'], 'true')
+        env = dict(GITHUB_EVENT_NAME='schedule', GITHUB_REPOSITORY=c.ROOT, GITHUB_WORKFLOW_REF=c.ENTRY,
+                   GITHUB_REF='refs/heads/main', GITHUB_ACTOR='schedule-editor')
+        c.validate_context(env)
         with self.assertRaises(c.Stop):
-            c.validate_context(env, True)
+            c.validate_context(dict(env, GITHUB_EVENT_NAME='workflow_dispatch'))
+        with self.assertRaises(c.Stop):
+            c.validate_context(dict(env, GITHUB_EVENT_NAME='pull_request'))
+        with self.assertRaises(c.Stop):
+            c.validate_context(dict(env, GITHUB_REF='refs/heads/other'))
 
-    def test_all_pages_are_snapshotted_before_deletion(self):
-        calls = []
-        def reader(repo, path):
-            calls.append(path)
-            page = int(path.rsplit('=', 1)[-1])
-            return {'workflow_runs': [self.run_item(rid=i + 1) for i in range(100)] if page == 1
-                    else [self.run_item(rid=101)]}
-        self.assertEqual(len(c.run_snapshot(reader, REPO)), 101)
-        self.assertEqual(len(calls), 2)
+    def test_runner_and_targets_in_the_real_production_routes_are_pinned(self):
+        from scheduler import android_publish, calendar_watchdog, production_evidence, production_recovery
+        self.assertEqual(c.PINNED[c.ROOT], {p.name for p in (BASE/'.github/workflows').glob('*.yml')})
+        tasks = json.loads((BASE/'config/repositories.json').read_text())['tasks']
+        for task in tasks.values():
+            for name in ('cloudWorkflow', 'windowsWorkflow'):
+                if task[name]:
+                    self.assertIn(task[name], c.PINNED[task['repo']])
+        android = tasks['android']
+        for name in ('signingCloudWorkflow', 'signingWindowsWorkflow'):
+            self.assertIn(android[name], c.PINNED[android['signingRepo']])
+        stock = c.PINNED['chaonpu/Stock']
+        for table in (production_evidence.WORKFLOWS, production_evidence.CLOUD_WORKFLOWS):
+            self.assertTrue(set(table.values()) <= stock)
+        for workflow, recovery, _ in production_recovery.SCOPES.values():
+            self.assertTrue({workflow, recovery} <= stock)
+        for module in (android_publish, calendar_watchdog):
+            self.assertIn(module.WORKFLOW, c.PINNED[module.REPO])
+        self.assertIn('calendar-watchdog.yml', c.PINNED['chaonpu/ziwuxilv'])
 
+    def test_executed_cleanup_includes_definition_then_history(self):
+        self.repo.runs[123] = run(self.repo.name)
+        self.stage()
+        self.assertFalse(self.repo.writes)  # Same plan as a manual dry-run.
+        row = self.apply()
+        self.assertEqual(self.repo.writes, [('file', 'production', PATH, SHA), ('run', 123)])
+        self.assertEqual((row['deletedFiles'], row['deletedRuns']), (1, 1))
 
+    def test_only_old_unused_files_without_runs(self):
+        self.assertEqual([p.path for p in self.stage()], [PATH])
+        self.repo.dates[PATH] = CUTOFF
+        self.assertEqual(self.stage(), [])
+        self.repo.dates[PATH] = NOW
+        self.assertEqual(self.stage(), [])
 
-    def test_runner_itself_keeps_all_production_paths(self):
-        repo = 'chaonpu/Runner'
-        keep = c.REPOSITORIES[repo]['keep']
-        self.assertEqual(keep, {
-            'android-production.yml', 'android-publish.yml', 'calendar-health.yml',
-            'private-history-cleanup.yml', 'production-dispatch.yml', 'stock-us.yml',
-            'reconcile-verified-holds.yml',
-        })
-        self.assertTrue(c.permitted(repo, '/actions/runs/123', 'DELETE'))
-        self.assertFalse(c.permitted(repo, '/actions/artifacts/123', 'DELETE'))
-        current = {'.github/workflows/' + name for name in keep}
-        protected = {'status': 'completed', 'path': '.github/workflows/stock-us.yml'}
-        retired = {'status': 'completed', 'path': '.github/workflows/verify-prebusiness-retry.yml'}
-        self.assertFalse(c.eligible(protected, current, keep))
-        self.assertTrue(c.eligible(retired, current, keep))
+    def test_new_run_or_rerun_protects_all_old_history_on_all_branches(self):
+        self.repo.runs[1] = run(self.repo.name, rid=1)
+        for date in (CUTOFF, NOW):
+            self.repo.runs[2] = run(self.repo.name, PATH+'@refs/heads/feature', rid=2, when=date)
+            self.assertEqual(self.stage(), [])
+        self.repo.runs[2]['updated_at'] = OLD.isoformat()
+        self.repo.runs[2]['run_started_at'] = NOW.isoformat()
+        self.assertEqual(self.stage(), [])
+
+    def test_queued_in_progress_and_pending_preserve_entire_workflow(self):
+        self.repo.runs[1] = run(self.repo.name, rid=1)
+        for status in ('queued', 'in_progress', 'waiting', 'pending', 'requested'):
+            self.repo.runs[2] = run(self.repo.name, rid=2, status=status)
+            self.assertEqual(self.stage(), [])
+
+    def test_retired_path_and_protected_history(self):
+        self.repo.blobs.clear()
+        self.repo.runs = {1: run(self.repo.name, rid=1), 2: run(self.repo.name,
+            c.PREFIX+'production-publish-recovery-us.yml@main', rid=2, wid=678)}
+        self.assertEqual([p.path for p in self.stage()], [PATH])
+        self.apply()
+        self.assertEqual(self.repo.writes, [('run', 1)])
+
+    def test_same_workflow_id_renamed_to_protected_path(self):
+        self.repo.runs[1] = run(self.repo.name, rid=1)
+        self.repo.registrations = [{'id': 456, 'path': c.PREFIX+'run-us.yml'}]
+        self.assertEqual(self.stage(), [])
+
+    def test_file_modification_after_last_run_keeps_history(self):
+        self.repo.runs[1] = run(self.repo.name, rid=1)
+        self.repo.dates[PATH] = NOW
+        self.assertEqual(self.stage(), [])
+
+    def test_race_new_run_aborts_whole_candidate(self):
+        self.stage()
+        self.repo.runs[2] = run(self.repo.name, rid=2, when=NOW)
+        self.assertEqual(self.apply()['skippedAfterRecheck'], 1)
+        self.assertFalse(self.repo.writes)
+
+    def test_recreated_or_edited_path_stops_removal(self):
+        self.stage()
+        self.repo.blobs[PATH] = '2'*40
+        with self.assertRaisesRegex(c.Stop, 'tree_changed'):
+            self.apply()
+        self.assertFalse(self.repo.writes)
+
+    def test_same_blob_recommitted_or_new_default_branch(self):
+        self.stage()
+        self.repo.dates[PATH] = NOW
+        self.assertEqual(self.apply()['skippedAfterRecheck'], 1)
+        self.repo.branch = 'new'
+        with self.assertRaisesRegex(c.Stop, 'default_branch_changed'):
+            self.apply()
+
+    def test_newly_registered_with_an_old_commit_is_kept(self):
+        self.repo.registrations = [{'id': 456, 'path': PATH, 'created_at': NOW.isoformat()}]
+        self.assertEqual(self.stage(), [])
+
+    def test_new_activity_between_file_and_history_stops_run_deletion(self):
+        self.repo.runs[123] = run(self.repo.name)
+        self.stage()
+        original = self.repo.delete_file
+        def remove(*args):
+            original(*args)
+            self.repo.runs[124] = run(self.repo.name, rid=124, when=NOW)
+        with patch.object(self.repo, 'delete_file', side_effect=remove):
+            row = self.apply()
+        self.assertEqual((row['deletedFiles'], row['deletedRuns'], row['skippedAfterRecheck']), (1, 0, 1))
+
+    def test_unreadable_caller_cannot_authorize_cleaning_reusable_definition(self):
+        self.repo.docs[SHA] = {'on': {'workflow_call': {}}}
+        self.stage()
+        protected, used = c.graph(self.projects)
+        self.assertFalse(c.plan(self.project, protected, used, CUTOFF, complete_inventory=False))
+
+    def test_file_delete_denied_preserves_run_history(self):
+        self.repo.runs[123] = run(self.repo.name)
+        self.stage()
+        with patch.object(self.repo, 'delete_file', side_effect=c.Stop('403')), self.assertRaises(c.Stop):
+            self.apply()
+        self.assertFalse(self.repo.writes)
+        self.assertIn(123, self.repo.runs)
+
+    def test_run_identity_rechecked_before_delete(self):
+        self.repo.blobs.clear()
+        self.repo.runs[123] = run(self.repo.name)
+        self.stage()
+        original = self.repo.get
+        def read(path, **kwargs):
+            if path == '/actions/runs/123':
+                return dict(self.repo.runs[123], repository={'full_name': 'other/repo'})
+            return original(path, **kwargs)
+        with patch.object(self.repo, 'get', side_effect=read), self.assertRaisesRegex(c.Stop, 'identity'):
+            self.apply()
+        self.assertFalse(self.repo.writes)
+
+    def test_multi_page_inventory_and_limit_resume(self):
+        self.repo.runs = {i: run(self.repo.name, rid=i) for i in range(1, 102)}
+        self.stage()
+        self.assertEqual(len(self.selected[0].runs), 101)
+        with patch.object(c, 'RUN_LIMIT', 100):
+            self.assertEqual(self.apply()['deferredRuns'], 1)
+        self.stage()
+        self.assertIsNone(self.selected[0].sha)
+        self.apply()
+        self.assertFalse(self.repo.runs)
+        self.assertEqual(sum(op[0] == 'file' for op in self.repo.writes), 1)
+
+    def test_truncated_or_missing_inventory_cannot_authorize_deletion(self):
+        original = self.repo.get
+        def truncated(path, **kwargs):
+            if path.startswith('/actions/runs?'):
+                return {'total_count': 1, 'workflow_runs': []}
+            return original(path, **kwargs)
+        with patch.object(self.repo, 'get', side_effect=truncated), self.assertRaisesRegex(c.Stop, 'incomplete'):
+            self.stage()
+        self.assertFalse(self.repo.writes)
+
+    def test_static_calls_workflow_run_and_transitive_dependencies(self):
+        caller = FakeRepo(c.ROOT, {c.PREFIX+'stock-us.yml': 'a'*40})
+        caller.docs['a'*40] = {'jobs': {'call': {'uses': 'chaonpu/Stock/'+PATH+'@main'}}}
+        self.repo.docs[SHA] = {'name': 'old probe', 'on': {'workflow_call': {}}, 'jobs': {}}
+        other = c.PREFIX + 'listener.yml'
+        self.repo.blobs[other] = 'b'*40
+        self.repo.docs['b'*40] = {'on': {'workflow_run': {'workflows': ['old probe']}}}
+        self.repo.dates[other] = OLD
+        self.assertEqual(self.stage(self.repo, caller), [])
+
+    def test_recent_reusable_workflow_execution_from_another_repo(self):
+        caller = FakeRepo('anwpustudent-lab/Test')
+        caller.runs[1] = run(caller.name, c.PREFIX+'ci.yml', rid=1, when=NOW,
+                             refs=['chaonpu/Stock/'+PATH+'@refs/heads/main'])
+        self.assertEqual(self.stage(self.repo, caller), [])
+
+    def test_discovery_all_pages_owned_only_and_org(self):
+        def reply(token, path):
+            if path.startswith('/orgs/ZIWUXILV/repos'):
+                return [{'owner': {'login': 'ZIWUXILV'}, 'full_name': 'ZIWUXILV/database'}]
+            foreign = {'owner': {'login': 'external'}, 'full_name': 'external/project'}
+            new = {'owner': {'login': 'chaonpu'}, 'full_name': 'chaonpu/new-repo'}
+            return [foreign]*100 if path.endswith('page=1') else [new]
+        with patch.object(c, 'request', side_effect=reply):
+            self.assertEqual(c.discover('chaonpu', 'fake'), {'chaonpu/new-repo'})
+            self.assertEqual(c.discover('ZIWUXILV', 'fake'), {'ZIWUXILV/database'})
+        with self.assertRaises(c.Stop):
+            c.Repository('external/project', 'fake')
+
+    def test_mutation_endpoints_are_scoped_to_exact_default_branch_blob_or_numeric_run(self):
+        repo = c.Repository('chaonpu/Stock', 'fake')
+        with patch.object(c, 'request', return_value={'commit': {'sha': SHA}}) as request:
+            for path in ('ledger/latest.json', c.PREFIX+'../other.yml', c.PREFIX+'run-us.yml'):
+                with self.assertRaises(c.Stop):
+                    repo.delete_file('production', path, SHA)
+            for value in (0, '1/cancel', True):
+                with self.assertRaises(c.Stop):
+                    repo.delete_run(value)
+            self.assertFalse(request.called)
+            repo.delete_file('production', PATH, SHA)
+            self.assertIn('old%20probe.yaml', request.call_args.args[1])
+            self.assertEqual(request.call_args.kwargs['body']['branch'], 'production')
+            self.assertEqual(request.call_args.kwargs['body']['sha'], SHA)
+
+    def test_default_tree_requires_positive_evidence_and_accepts_non_ascii_names(self):
+        repo = c.Repository(c.ROOT, 'fake')
+        with patch.object(repo, 'get', return_value={'truncated': False, 'tree': []}):
+            self.assertEqual(repo.files('master'), {})
+        with patch.object(repo, 'get', return_value={'truncated': True, 'tree': []}), self.assertRaises(c.Stop):
+            repo.files('master')
+        self.assertEqual(c.workflow_path(c.PREFIX+'旧任务@2026.yaml@refs/heads/a'), c.PREFIX+'旧任务@2026.yaml')
+        self.assertIsNone(c.workflow_path('dynamic/pages/pages-build-deployment'))
 
 
 if __name__ == '__main__':

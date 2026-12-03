@@ -1,265 +1,514 @@
-"""Remove completed runs only for retired workflows in strictly scoped repositories."""
+"""Weekly retirement of inactive GitHub Actions definitions and their completed runs."""
 import argparse
+import base64
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
 import re
 import time
-import urllib.error
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode
 import urllib.request
 
+import yaml
+
 ROOT = 'chaonpu/Runner'
-WORKFLOW = ROOT + '/.github/workflows/private-history-cleanup.yml@refs/heads/main'
-LIMIT = 500
-REPOSITORIES = {
-    'chaonpu/Runner': {
-        'actions': 'RUNNER_ACTIONS_TOKEN',
-        'keep': {'android-production.yml', 'android-publish.yml', 'calendar-health.yml',
-                 'private-history-cleanup.yml', 'production-dispatch.yml', 'stock-us.yml',
-                 'reconcile-verified-holds.yml'},
-    },
-    'chaonpu/Stock': {
-        'actions': 'CHAONPU_ACTIONS_READ_TOKEN',
-        'keep': {'run-a-share.yml', 'run-us.yml', 'production-readiness-a.yml',
-                 'production-readiness-us.yml', 'production-readiness-cloud-a.yml',
-                 'production-readiness-cloud-us.yml'},
-    },
-    'anwpustudent-lab/Test': {
-        'actions': 'TEST_ACTIONS_READ_TOKEN',
-        'keep': {'test-self-hosted.yml', 'android-cloud-verified.yml'},
-    },
-    'chaonpu/ziwuxilv-android': {
-        'actions': 'CHAONPU_ACTIONS_READ_TOKEN',
-        'keep': {'windows-signing-verified-handoff.yml', 'cloud-signing-verified-handoff.yml'},
-    },
+PREFIX = '.github/workflows/'
+ENTRY = ROOT + '/' + PREFIX + 'private-history-cleanup.yml@refs/heads/main'
+AGE = timedelta(days=30)
+RUN_LIMIT = 500  # Per repository and execution. A subsequent scan handles the remainder.
+OWNERS = {'chaonpu': 'CHAONPU_TOKEN', 'anwpustudent-lab': 'TEST_TOKEN', 'ZIWUXILV': 'DATABASE_TOKEN'}
+KNOWN = {ROOT, 'chaonpu/Stock', 'chaonpu/ziwuxilv-android', 'chaonpu/ziwuxilv',
+         'anwpustudent-lab/Test', 'ZIWUXILV/database'}
+# Dispatches made by Python, producer/consumer checks, and recovery evidence can
+# be invisible to Actions' reusable-workflow graph. Keep historical paths too.
+PINNED = {
+    ROOT: {'android-production.yml', 'android-publish.yml', 'calendar-health.yml',
+           'private-history-cleanup.yml', 'production-dispatch.yml',
+           'reconcile-verified-holds.yml', 'stock-us.yml'},
+    'chaonpu/Stock': {'run-a-share.yml', 'run-us.yml', 'production-readiness-a.yml',
+                      'production-readiness-us.yml', 'production-readiness-cloud-a.yml',
+                      'production-readiness-cloud-us.yml', 'production-publish-recovery-a.yml',
+                      'production-publish-recovery-us.yml', 'runner-admission-regression.yml',
+                      'verify-database-push.yml'},
+    'anwpustudent-lab/Test': {'android-cloud-verified.yml', 'test-self-hosted.yml'},
+    'chaonpu/ziwuxilv-android': {'cloud-signing-verified-handoff.yml',
+                                 'windows-signing-verified-handoff.yml'},
+    'chaonpu/ziwuxilv': {'publish-android-release.yml', 'android-publication-guard-tests.yml',
+                        'calendar-sync.yml', 'calendar-watchdog.yml'},
 }
-# Exact retired workflow paths; a historical run is eligible only when its
-# default-branch YAML is independently confirmed absent via GitHub Contents API.
-STALE_RETIRED = {
-    'chaonpu/Runner': {
-        '.github/workflows/android-signing-recovery-launch.yml',
-        '.github/workflows/android-release-transport-check.yml',
-        '.github/workflows/verify-database-prebusiness-once.yml',
-        # Retired temporary workstreams: all four are absent from main,
-        # and the final probe workflow was explicitly removed from its branch.
-        '.github/workflows/probe-a-share-equal-index-20261113.yml',
-        '.github/workflows/temporary-test-runner-busy-check.yml',
-        '.github/workflows/temporary-signer-prekey-check.yml',
-        '.github/workflows/android-test-handoff-rerun-regression.yml',
-    },
-}
-PATH = re.compile(r'\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml\Z')
+FILE = re.compile(r'\.github/workflows/[^/\x00-\x1f\x7f]+?\.ya?ml')
+REPO = re.compile(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+')
+SHA = re.compile(r'[0-9a-f]{40}')
+UTC = timezone.utc
+BUSY = datetime.max.replace(tzinfo=UTC)
+OLDEST = datetime.min.replace(tzinfo=UTC)
 
 
 class Stop(Exception):
     pass
 
 
-def require(value, reason):
-    if not value:
+def require(condition, reason):
+    if not condition:
         raise Stop(reason)
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def validate_context(env, execute):
+def validate_context(env):
     event = env.get('GITHUB_EVENT_NAME')
-    require(env.get('GITHUB_REPOSITORY') == ROOT
-            and env.get('GITHUB_REF') == 'refs/heads/main'
-            and env.get('GITHUB_WORKFLOW_REF') == WORKFLOW
-            and env.get('GITHUB_ACTOR') == 'chaonpu', 'untrusted_context')
-    # A temporary push trigger is used only for deployment's read-only acceptance.
-    require(event in ('schedule', 'workflow_dispatch') or (event == 'push' and not execute),
+    require(env.get('GITHUB_REPOSITORY') == ROOT and env.get('GITHUB_REF') == 'refs/heads/main'
+            and env.get('GITHUB_WORKFLOW_REF') == ENTRY, 'untrusted_workflow')
+    require(event == 'schedule' or (event == 'workflow_dispatch' and env.get('GITHUB_ACTOR') == 'chaonpu'),
             'untrusted_event')
 
 
-def permitted(repo, path, method):
-    if repo not in REPOSITORIES:
-        return False
-    if method == 'DELETE':
-        return bool(re.fullmatch(r'/actions/runs/[1-9][0-9]*', path))
-    if method != 'GET':
-        return False
-    if repo in STALE_RETIRED and path in {
-        '/contents/' + p + '?ref=main' for p in STALE_RETIRED[repo]
-    }:
-        return True
-    return (bool(re.fullmatch(r'/actions/workflows\?per_page=100&page=[1-9][0-9]*', path))
-            or bool(re.fullmatch(r'/actions/workflows/[1-9][0-9]*', path))
-            or bool(re.fullmatch(r'/actions/runs\?per_page=100&page=[1-9][0-9]*', path))
-            or bool(re.fullmatch(r'/actions/runs/[1-9][0-9]*', path)))
+def stamp(value):
+    require(isinstance(value, str), 'timestamp_missing')
+    try:
+        result = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        require(result.tzinfo is not None, 'timestamp_missing_timezone')
+        return result.astimezone(UTC)
+    except ValueError:
+        raise Stop('invalid_timestamp') from None
 
 
-def api(token, repo, path, method='GET'):
-    require(permitted(repo, path, method), 'endpoint_forbidden')
-    require(bool(token), 'credential_missing')
-    request = urllib.request.Request('https://api.github.com/repos/' + repo + path,
-        method=method, headers={
-            'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2026-03-10', 'User-Agent': 'runner-private-history-cleanup',
-            'Cache-Control': 'no-cache',
-        })
+def workflow_path(value):
+    # Runs can append @refs/heads/... to the path. Do not strip an @ inside a filename.
+    match = re.fullmatch('(' + FILE.pattern + r')(?:@[^\x00-\x1f]+)?', value or '')
+    return match[1] if match else None
+
+
+def workflow_ref(repo, value):
+    if not isinstance(value, str):
+        return None
+    if value.startswith('./'):
+        path = workflow_path(value[2:])
+        return (repo, path) if path else None
+    repo_name, sep, tail = value.partition('/' + PREFIX)
+    path = workflow_path(PREFIX + tail) if sep else None
+    return (repo_name.lower(), path) if path and REPO.fullmatch(repo_name) else None
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def request(token, endpoint, *, method='GET', body=None, missing=False):
+    require(token, 'credential_missing')
+    req = urllib.request.Request('https://api.github.com' + endpoint, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28',
+                 'User-Agent': 'runner-weekly-workflow-cleanup', 'Cache-Control': 'no-cache'})
     for attempt in range(3):
         try:
-            with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
-                if method == 'DELETE':
-                    require(response.status == 204, 'delete_unconfirmed')
-                    return {}
-                raw = response.read(8_000_001)
-                require(len(raw) <= 8_000_000, 'response_too_large')
-                try:
-                    return json.loads(raw)
-                except (ValueError, UnicodeError):
-                    raise Stop('invalid_api_json') from None
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
+            with urllib.request.build_opener(NoRedirect()).open(req, timeout=35) as response:
+                if response.status == 204:
+                    return None
+                return json.load(response)
+        except HTTPError as exc:
+            if missing and exc.code == 404:
                 return None
-            if error.code in (429, 502, 503) and attempt < 2:
-                time.sleep(10 * (attempt + 1))
+            if method != 'GET' or exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                # Reports live in a public repository. Expose the API family, never private paths.
+                parts = endpoint.split('?')[0].strip('/').split('/')
+                resource = '/'.join(parts[3:5] if parts[3:4] == ['actions'] else parts[3:4])
+                resource = resource or ('repository' if parts[0] == 'repos' else 'repository list')
+                raise Stop(f'{method} {resource} HTTP {exc.code}') from None
+        except (URLError, TimeoutError, OSError):
+            if method != 'GET' or attempt == 2:
+                raise Stop('github_transport_error') from None
+        time.sleep(2 ** (attempt + 1))
+
+
+def pages(get, endpoint, key=None):
+    page = 1
+    while True:
+        query = '&' if '?' in endpoint else '?'
+        data = get(endpoint + query + urlencode({'per_page': 100, 'page': page}))
+        items = data.get(key) if key and isinstance(data, dict) else data
+        require(isinstance(items, list), 'incomplete_inventory')
+        yield data, items
+        if len(items) < 100:
+            return
+        page += 1
+
+
+def discover(owner, token):
+    endpoint = '/orgs/ZIWUXILV/repos?type=all' if owner == 'ZIWUXILV' else '/user/repos?affiliation=owner'
+    result = set()
+    for _, items in pages(lambda p: request(token, p), endpoint):
+        for item in items:
+            if item['owner']['login'].casefold() == owner.casefold():
+                name = item['full_name']
+                require(REPO.fullmatch(name) and name.split('/')[0].casefold() == owner.casefold(),
+                        'repository_owner_mismatch')
+                result.add(name)
+    return result
+
+
+class Repository:
+    def __init__(self, name, token, runner_token=None):
+        require(REPO.fullmatch(name) and name.split('/')[0] in OWNERS, 'repository_out_of_scope')
+        self.name = name
+        self.key = name.lower()
+        self.token = token
+        self.read_token = runner_token or token
+        self.base = '/repos/' + name
+
+    def get(self, path, **kwargs):
+        return request(self.read_token, self.base + path, **kwargs)
+
+    def metadata(self):
+        data = self.get('')
+        require(data['full_name'].lower() == self.key, 'repository_identity_changed')
+        return data
+
+    def files(self, branch):
+        # Walk shallow Git trees. A missing directory is conclusive only after its
+        # parent tree was read successfully. A permissions-related 404 is an error.
+        ref = quote(branch, safe='')
+        for directory in ('.github', 'workflows', None):
+            tree = self.get('/git/trees/' + ref)
+            require(tree.get('truncated') is False and isinstance(tree.get('tree'), list),
+                    'incomplete_workflow_tree')
+            entries = tree['tree']
+            if directory is None:
+                result = {}
+                for entry in entries:
+                    path = PREFIX + entry['path']
+                    if FILE.fullmatch(path):
+                        require(entry['mode'] in ('100644', '100755') and SHA.fullmatch(entry['sha']),
+                                'unsupported_workflow_file')
+                        result[path] = entry['sha']
+                return result
+            child = next((x for x in entries if x['path'] == directory), None)
+            if child is None:
+                return {}
+            require(child['type'] == 'tree' and SHA.fullmatch(child['sha']), 'invalid_workflow_directory')
+            ref = child['sha']
+
+    def definition(self, sha):
+        blob = self.get('/git/blobs/' + sha)
+        require(blob['sha'] == sha and blob['encoding'] == 'base64', 'workflow_blob_mismatch')
+        return yaml.load(base64.b64decode(blob['content']), Loader=yaml.BaseLoader)
+
+    def changed(self, branch, path):
+        commits = self.get('/commits?' + urlencode({'sha': branch, 'path': path, 'per_page': 1}))
+        require(isinstance(commits, list) and commits, 'file_history_unavailable')
+        return stamp(commits[0]['commit']['committer']['date'])
+
+    def delete_file(self, branch, path, sha):
+        require(FILE.fullmatch(path) and SHA.fullmatch(sha), 'invalid_workflow_delete')
+        require(path.removeprefix(PREFIX) not in PINNED.get(self.name, ()), 'protected_workflow')
+        result = request(self.token, self.base + '/contents/' + quote(path, safe='/'),
+                         method='DELETE', body={'branch': branch, 'sha': sha,
+                         'message': 'Retire inactive Actions workflow ' + path.removeprefix(PREFIX)})
+        require(isinstance(result, dict) and SHA.fullmatch(result['commit']['sha']), 'delete_unconfirmed')
+
+    def delete_run(self, rid):
+        require(type(rid) is int and rid > 0, 'invalid_run_id')
+        request(self.read_token, self.base + f'/actions/runs/{rid}', method='DELETE')
+
+
+@dataclass
+class Activity:
+    runs: dict = field(default_factory=dict)
+    aliases: dict = field(default_factory=lambda: defaultdict(set))
+    calls: set = field(default_factory=set)
+    used: dict = field(default_factory=dict)
+    registered: dict = field(default_factory=dict)
+
+
+def run_time(run):
+    latest = max(stamp(run['created_at']), stamp(run['updated_at']))
+    if run.get('run_started_at'):
+        latest = max(latest, stamp(run['run_started_at']))
+    return latest if run['status'] == 'completed' else BUSY
+
+
+def inventory(repo):
+    activity = Activity()
+    for _, items in pages(repo.get, '/actions/workflows', 'workflows'):
+        for item in items:
+            path = workflow_path(item['path'])
+            if path:
+                key = (repo.key, path)
+                activity.aliases[item['id']].add(key)
+                if item.get('created_at'):
+                    activity.registered[key] = max(activity.registered.get(key, OLDEST),
+                                                   stamp(item['created_at']))
+    seen = set()
+    expected = None
+    for data, runs in pages(repo.get, '/actions/runs', 'workflow_runs'):
+        if expected is None:
+            expected = data['total_count']
+        for run in runs:
+            rid = run['id']
+            require(type(rid) is int and rid > 0 and run['repository']['full_name'].lower() == repo.key,
+                    'run_identity_mismatch')
+            seen.add(rid)
+            path = workflow_path(run['path'])
+            if not path:
+                continue  # GitHub-managed entries such as dynamic/pages have no repository YAML.
+            key = (repo.key, path)
+            when = run_time(run)
+            wid = run['workflow_id']
+            require(type(wid) is int and wid > 0, 'invalid_workflow_id')
+            activity.aliases[wid].add(key)
+            activity.runs.setdefault(key, {})[rid] = wid
+            activity.used[key] = max(activity.used.get(key, OLDEST), when)
+            for ref in run.get('referenced_workflows') or ():
+                called = workflow_ref(repo.key, ref['path'])
+                if called:
+                    activity.calls.add((key, called))
+                    activity.used[called] = max(activity.used.get(called, OLDEST), when)
+    require(len(seen) >= expected, 'incomplete_run_pages')
+    return activity
+
+
+@dataclass
+class Project:
+    repo: Repository
+    branch: str
+    files: dict
+    definitions: dict
+    activity: Activity
+    private: bool
+
+
+def triggers(value):
+    if isinstance(value, str):
+        return {value: None}
+    if isinstance(value, list):
+        return dict.fromkeys(value)
+    return value or {}
+
+
+def graph(projects):
+    protected = {(repo.lower(), PREFIX + name) for repo, names in PINNED.items() for name in names}
+    config = Path(__file__).resolve().parents[1] / 'config/repositories.json'
+    for task in json.loads(config.read_text())['tasks'].values():
+        for field, owner in (('cloudWorkflow', 'repo'), ('windowsWorkflow', 'repo'),
+                             ('signingCloudWorkflow', 'signingRepo'), ('signingWindowsWorkflow', 'signingRepo')):
+            if task.get(field):
+                protected.add((task[owner].lower(), PREFIX + task[field]))
+    used, related, calls, names, listeners = {}, defaultdict(set), set(), defaultdict(set), []
+    for project in projects:
+        act = project.activity
+        for key, when in act.used.items():
+            used[key] = max(used.get(key, OLDEST), when)
+        for aliases in act.aliases.values():
+            for key in aliases:
+                related[key].update(aliases)
+                calls.update((key, alias) for alias in aliases if alias != key)
+        calls.update(act.calls)
+        for path, doc in project.definitions.items():
+            key = (project.repo.key, path)
+            names[(key[0], doc.get('name', path))].add(key)
+            for job in (doc.get('jobs') or {}).values():
+                called = workflow_ref(key[0], job.get('uses')) if isinstance(job, dict) else None
+                if called:
+                    calls.add((key, called))
+            trigger = triggers(doc.get('on')).get('workflow_run')
+            if isinstance(trigger, dict):
+                target_names = trigger.get('workflows') or []
+                for name in [target_names] if isinstance(target_names, str) else target_names:
+                    listeners.append((key, name))
+    for listener, name in listeners:
+        for target in names[(listener[0], name)]:
+            related[target].add(listener)
+            related[listener].add(target)
+    # Protection follows the whole related chain. Use travels caller -> callee only.
+    for caller, called in calls:
+        related[caller].add(called)
+        related[called].add(caller)
+    todo = list(protected)
+    while todo:
+        extra = related[todo.pop()] - protected
+        protected.update(extra)
+        todo.extend(extra)
+    outgoing = defaultdict(set)
+    for caller, called in calls:
+        outgoing[caller].add(called)
+    todo = list(used)
+    while todo:
+        key = todo.pop()
+        for called in outgoing[key]:
+            if used[key] > used.get(called, OLDEST):
+                used[called] = used[key]
+                todo.append(called)
+    return protected, used
+
+
+@dataclass
+class Candidate:
+    path: str
+    sha: str | None
+    runs: dict
+    last: datetime
+
+
+def plan(project, protected, used, cutoff, complete_inventory=True):
+    result = []
+    repo = project.repo
+    paths = set(project.files) | {key[1] for key in project.activity.runs}
+    for path in sorted(paths):
+        key = (repo.key, path)
+        last = used.get(key, OLDEST)
+        if key in protected or last >= cutoff:
+            continue
+        if not complete_inventory and 'workflow_call' in triggers(project.definitions.get(path, {}).get('on')):
+            continue  # An unreadable caller repository might be using this workflow.
+        sha = project.files.get(path)
+        if sha:
+            last = max(last, project.activity.registered.get(key, OLDEST), repo.changed(project.branch, path))
+        if OLDEST < last < cutoff:
+            result.append(Candidate(path, sha, project.activity.runs.get(key, {}), last))
+    return result
+
+
+def scan(repo):
+    meta = repo.metadata()
+    require(not meta['archived'] and not meta['disabled'], 'repository_read_only')
+    branch = meta['default_branch']
+    # The Git trees API returns 409 on an empty Git repository.
+    files = {} if not repo.get('/branches?per_page=1') else repo.files(branch)
+    definitions = {p: repo.definition(sha) for p, sha in files.items()}
+    require(all(isinstance(doc, dict) for doc in definitions.values()), 'unreadable_workflow_definition')
+    return Project(repo, branch, files, definitions, inventory(repo), meta['private'])
+
+
+def recheck(project, projects, candidate, cutoff, *, file_removed=False):
+    repo = project.repo
+    require(repo.metadata()['default_branch'] == project.branch, 'default_branch_changed')
+    # A new workflow could introduce a call to a candidate. Rebuild the plan
+    # on the next run if the graph has changed since discovery.
+    for other in projects:
+        if not other.files and not other.repo.get('/branches?per_page=1'):
+            continue
+        require(other.repo.files(other.branch) == other.files, 'workflow_tree_changed')
+    project.activity = inventory(repo)
+    # Reusable workflows can run entirely inside a different repository's run.
+    doc = project.definitions.get(candidate.path, {})
+    key = (repo.key, candidate.path)
+    if 'workflow_call' in triggers(doc.get('on')) or any(
+            dest == key for p in projects for _, dest in p.activity.calls):
+        for other in projects:
+            if other is not project:
+                other.activity = inventory(other.repo)
+    protected, used = graph(projects)
+    if key in protected or used.get(key, OLDEST) >= cutoff:
+        return False
+    expected_sha = None if file_removed else candidate.sha
+    if project.files.get(candidate.path) != expected_sha:
+        return False
+    return not expected_sha or max(project.activity.registered.get(key, OLDEST),
+                                   repo.changed(project.branch, candidate.path)) < cutoff
+
+
+def apply(project, projects, selected, cutoff, row):
+    repo = project.repo
+    for candidate in selected:
+        if not recheck(project, projects, candidate, cutoff):
+            row['skippedAfterRecheck'] += 1
+            continue
+        if candidate.sha:
+            repo.delete_file(project.branch, candidate.path, candidate.sha)
+            files = repo.files(project.branch)
+            require(candidate.path not in files, 'workflow_deletion_unconfirmed')
+            del project.files[candidate.path]
+            row['deletedFiles'] += 1
+        for index, (rid, wid) in enumerate(candidate.runs.items()):
+            if row['deletedRuns'] >= RUN_LIMIT:
+                row['deferredRuns'] += len(candidate.runs) - index
+                break
+            if (candidate.sha and index == 0) or (index and index % 25 == 0):
+                if not recheck(project, projects, candidate, cutoff, file_removed=bool(candidate.sha)):
+                    row['skippedAfterRecheck'] += 1
+                    break
+            live = repo.get(f'/actions/runs/{rid}', missing=True)
+            if live is None:
                 continue
-            raise Stop('github_http_' + str(error.code)) from None
-        except (urllib.error.URLError, TimeoutError, OSError):
-            if attempt == 2:
-                raise Stop('github_transport_unavailable') from None
-            time.sleep(5 * (attempt + 1))
-    raise Stop('retry_limit')
+            require(live['id'] == rid and live['workflow_id'] == wid
+                    and live['repository']['full_name'].lower() == repo.key
+                    and workflow_path(live['path']) == candidate.path, 'run_identity_changed')
+            if run_time(live) >= cutoff:
+                row['skippedAfterRecheck'] += 1
+                break
+            repo.delete_run(rid)
+            row['deletedRuns'] += 1
+            time.sleep(1)
+        if candidate.sha:
+            project.definitions.pop(candidate.path)
 
 
-def workflow_inventory(reader, repo):
-    current = set()
-    for page in range(1, 101):
-        data = reader(repo, '/actions/workflows?per_page=100&page=' + str(page))
-        require(isinstance(data, dict) and isinstance(data.get('workflows'), list),
-                'workflow_inventory_unverified')
-        for item in data['workflows']:
-            require(isinstance(item, dict) and isinstance(item.get('path'), str)
-                    and isinstance(item.get('state'), str), 'workflow_entry_invalid')
-            # Disabled, newly added and unknown non-deleted states stay protected.
-            if item['state'] != 'deleted':
-                current.add(item['path'])
-        if len(data['workflows']) < 100:
-            required = {'.github/workflows/' + p for p in REPOSITORIES[repo]['keep']}
-            require(required <= current, 'protected_workflow_inventory_incomplete')
-            return current
-    raise Stop('workflow_inventory_page_limit')
-
-
-def run_snapshot(reader, repo):
-    runs, seen = [], set()
-    for page in range(1, 101):
-        data = reader(repo, '/actions/runs?per_page=100&page=' + str(page))
-        require(isinstance(data, dict) and isinstance(data.get('workflow_runs'), list),
-                'run_inventory_unverified')
-        for run in data['workflow_runs']:
-            require(isinstance(run, dict) and type(run.get('id')) is int, 'run_inventory_invalid')
-            if run['id'] not in seen:
-                runs.append(run)
-                seen.add(run['id'])
-        if len(data['workflow_runs']) < 100:
-            return runs
-    raise Stop('run_inventory_page_limit')
-
-
-def eligible(run, current, keep, stale=()):
-    path = run.get('path', '')
-    return (run.get('status') == 'completed' and isinstance(path, str)
-            and bool(PATH.fullmatch(path)) and (path not in current or path in stale)
-            and path.rsplit('/', 1)[-1] not in keep)
-
-
-def clean_repository(repo, env, execute, call=api):
-    spec = REPOSITORIES[repo]
-    actions = lambda r, p, method='GET': call(env.get(spec['actions'], ''), r, p, method)
-    row = {'repository': repo, 'status': 'running', 'scanned': 0, 'candidates': 0,
-           'deleted': 0, 'alreadyAbsent': 0, 'skippedAfterRecheck': 0, 'deferredByLimit': 0}
-    try:
-        current = workflow_inventory(actions, repo)
-        stale = {
-            p for p in STALE_RETIRED.get(repo, set())
-            if actions(repo, '/contents/' + p + '?ref=main') is None
-        }
-        runs = run_snapshot(actions, repo)  # Snapshot every page before any deletion.
-        row['scanned'] = len(runs)
-        selected = [r for r in runs if eligible(r, current, spec['keep'], stale)]
-        row['candidates'] = len(selected)
-        if execute:
-            row['deferredByLimit'] = max(0, len(selected) - LIMIT)
-            for expected in selected[:LIMIT]:
-                path = '/actions/runs/' + str(expected['id'])
-                live = actions(repo, path)
-                if live is None:
-                    row['alreadyAbsent'] += 1
-                    continue
-                require(live.get('id') == expected['id']
-                        and live.get('workflow_id') == expected.get('workflow_id')
-                        and live.get('path') == expected.get('path')
-                        and live.get('repository', {}).get('full_name') == repo,
-                        'run_identity_mismatch')
-                if not eligible(live, current, spec['keep'], stale):
-                    row['skippedAfterRecheck'] += 1
-                    continue
-                wid = live.get('workflow_id')
-                require(type(wid) is int and wid > 0, 'workflow_id_unverified')
-                workflow = actions(repo, '/actions/workflows/' + str(wid))
-                if workflow is not None:
-                    require(workflow.get('id') == wid and workflow.get('path') == live['path'],
-                            'workflow_identity_mismatch')
-                    if workflow.get('state') != 'deleted' and live['path'] not in stale:
-                        row['skippedAfterRecheck'] += 1
-                        continue
-                # A successful full workflow listing (including every pinned workflow)
-                # is required again after a deleted/404 registration check. A 404 alone
-                # never authorizes deletion and a recreated path stays protected.
-                latest = workflow_inventory(actions, repo)
-                if not eligible(live, latest, spec['keep'], stale):
-                    row['skippedAfterRecheck'] += 1
-                    continue
-                if live['path'] in stale and actions(
-                    repo, '/contents/' + live['path'] + '?ref=main'
-                ) is not None:
-                    row['skippedAfterRecheck'] += 1
-                    continue
-                actions(repo, path, 'DELETE')
-                require(actions(repo, path) is None, 'deleted_run_still_present')
-                row['deleted'] += 1
-                time.sleep(0.5)
-        row['status'] = 'completed' if execute else 'preview'
-    except Stop as error:
-        row.update(status='incomplete', reason=str(error))
-    except Exception:
-        row.update(status='incomplete', reason='cleanup_stopped')
-    return row
+def report(rows, errors, execute, cutoff):
+    result = {'execute': execute, 'cutoffUTC': cutoff.isoformat(), 'discoveryErrors': errors, 'repositories': rows}
+    Path('private-history-cleanup-result.json').write_text(json.dumps(result, indent=2) + '\n')
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+            out.write('### 每周工作流清理' + ('（执行）' if execute else '（只读预览）') + '\n\n')
+            out.write(f'截止时间为 {cutoff:%Y-%m-%d %H:%M:%S} UTC。\n\n')
+            out.write('| 仓库 | 状态 | 候选定义 / 记录 | 已删定义 / 记录 | 延后记录 |\n'
+                      '|---|---|---:|---:|---:|\n')
+            for row in rows:
+                out.write('| {repository} | {status} {reason} | {candidateFiles} / {candidateRuns} | '
+                          '{deletedFiles} / {deletedRuns} | {deferredRuns} |\n'.format(**row))
+            for owner, reason in errors.items():
+                out.write(f'\n{owner} 仓库枚举未完成（{reason}）。\n')
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--execute', action='store_true')
-    args = parser.parse_args()
-    env = dict(os.environ)
-    validate_context(env, args.execute)
-    rows = []
-    try:
-        for repo in REPOSITORIES:
-            row = clean_repository(repo, env, args.execute)
-            rows.append(row)
-            print(json.dumps(row, ensure_ascii=False), flush=True)
-    finally:
-        if env.get('GITHUB_STEP_SUMMARY'):
-            with open(env['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
-                out.write('### Runner 及三个私有仓库历史清理\n\n'
-                          '仅清理已删除工作流的已完成运行；保留全部未删除流程及固定保护名单。\n\n'
-                          '| 仓库 | 状态 | 扫描 | 待清理 | 已删除 | 延后 |\n'
-                          '|---|---|---:|---:|---:|---:|\n')
-                for row in rows:
-                    out.write('| {repository} | {status} | {scanned} | {candidates} | {deleted} | {deferredByLimit} |\n'.format(**row))
-                out.write('\n本次模式：' + ('执行' if args.execute else '只读预览') +
-                          '。每仓每次最多删除 500 条，余量留至下次。\n')
-        Path('private-history-cleanup-result.json').write_text(
-            json.dumps({'execute': args.execute, 'repositories': rows}, indent=2) + '\n', encoding='utf-8')
-    return int(any(r['status'] == 'incomplete' for r in rows))
+    execute = parser.parse_args().execute
+    validate_context(os.environ)
+    cutoff = datetime.now(UTC) - AGE
+    projects, rows, errors = [], {}, {}
+    names = set(KNOWN)
+    for owner, secret in OWNERS.items():
+        try:
+            names.update(discover(owner, os.environ.get(secret)))
+        except (Stop, KeyError, ValueError, TypeError) as exc:
+            errors[owner] = str(exc) if isinstance(exc, Stop) else 'invalid_repository_list'
+    for name in sorted(names):
+        repo = Repository(name, os.environ.get(OWNERS[name.split('/')[0]]),
+                          os.environ.get('RUNNER_ACTIONS_TOKEN') if name == ROOT else None)
+        row = rows[name] = dict(repository=name if name in KNOWN else f'{name.split("/")[0]}/(discovered)',
+                                status='incomplete', reason='', candidateFiles=0, candidateRuns=0,
+                                deletedFiles=0, deletedRuns=0, skippedAfterRecheck=0, deferredRuns=0)
+        try:
+            projects.append(scan(repo))
+        except (Stop, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
+            row['reason'] = str(exc) if isinstance(exc, Stop) else 'invalid_repository_inventory'
+            if row['reason'] == 'repository_read_only':
+                row['status'] = 'archived/disabled'
+    protected, used = graph(projects)
+    complete = not errors and all(not r['reason'] for r in rows.values())
+    for project in projects:
+        row = rows[project.repo.name]
+        try:
+            selected = plan(project, protected, used, cutoff, complete)
+            row.update(candidateFiles=sum(bool(c.sha) for c in selected),
+                       candidateRuns=sum(len(c.runs) for c in selected))
+            # Public logs/artifacts retain counts only for private repositories.
+            if not project.private:
+                row['candidates'] = [{'path': c.path, 'lastActivityUTC': c.last.isoformat(),
+                                      'runs': len(c.runs), 'definition': bool(c.sha)} for c in selected]
+            if execute:
+                apply(project, projects, selected, cutoff, row)
+            row['status'] = 'completed' if execute else 'preview'
+        except (Stop, KeyError, ValueError, TypeError) as exc:
+            row['reason'] = str(exc) if isinstance(exc, Stop) else 'invalid_cleanup_evidence'
+    report(list(rows.values()), errors, execute, cutoff)
+    for row in rows.values():
+        print(json.dumps({k: v for k, v in row.items() if k != 'candidates'}), flush=True)
+    return int(bool(errors) or any(row['status'] == 'incomplete' for row in rows.values()))
 
 
 if __name__ == '__main__':

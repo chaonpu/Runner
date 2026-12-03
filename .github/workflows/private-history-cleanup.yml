@@ -1,13 +1,13 @@
-name: 工作流废弃记录清理（每日）
+name: 闲置工作流及记录清理（每周）
 
 on:
   schedule:
-    # Daily 04:30 Asia/Shanghai = previous day 20:30 UTC.
-    - cron: '30 20 * * *'
+    # Sunday 04:30 Asia/Shanghai = Saturday 20:30 UTC.
+    - cron: '30 20 * * 6'
   workflow_dispatch:
     inputs:
       dry_run:
-        description: '仅预览，不删除运行记录'
+        description: '仅预览候选工作流定义及运行记录'
         type: boolean
         default: true
 
@@ -21,30 +21,34 @@ concurrency:
 
 jobs:
   cleanup:
-    if: github.repository == 'chaonpu/Runner' && github.ref == 'refs/heads/main' && github.actor == 'chaonpu'
+    if: github.repository == 'chaonpu/Runner' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == 'chaonpu')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 150
     steps:
-      - name: Checkout trusted cleanup policy
+      - name: Checkout cleanup policy
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify deletion boundaries
-        run: python3 -m unittest discover -s tests -p test_private_history_cleanup.py -v
-      - name: Clean retired workflow history across four repositories or preview
+      - name: Verify weekly cleanup policy
+        run: |
+          if ! /usr/bin/python3 -c 'import yaml'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y python3-yaml
+          fi
+          /usr/bin/python3 -m unittest discover -s tests -p test_private_history_cleanup.py -v
+      - name: Inspect repositories and retire inactive workflows
         env:
           RUNNER_ACTIONS_TOKEN: ${{ github.token }}
-          CHAONPU_ACTIONS_READ_TOKEN: ${{ secrets.CHAONPU_ACTIONS_READ_TOKEN }}
-          TEST_ACTIONS_READ_TOKEN: ${{ secrets.TEST_ACTIONS_READ_TOKEN }}
+          CHAONPU_TOKEN: ${{ secrets.CHAONPU_CLEANUP_TOKEN || secrets.CHAONPU_ACTIONS_READ_TOKEN }}
+          TEST_TOKEN: ${{ secrets.TEST_CLEANUP_TOKEN || secrets.TEST_ACTIONS_READ_TOKEN }}
+          DATABASE_TOKEN: ${{ secrets.ZIWUXILV_CLEANUP_TOKEN || secrets.CHAONPU_CLEANUP_TOKEN || secrets.CHAONPU_ACTIONS_READ_TOKEN }}
           EXECUTE: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
-        shell: bash
         run: |
-          set -euo pipefail
           args=()
           if [[ "$EXECUTE" == 'true' ]]; then args+=(--execute); fi
-          python3 tools/private_history_cleanup.py "${args[@]}"
-      - name: Preserve cleanup counts
+          /usr/bin/python3 tools/private_history_cleanup.py "${args[@]}"
+      - name: Preserve cleanup results
         if: always()
         uses: actions/upload-artifact@v4
         with:

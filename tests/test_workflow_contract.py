@@ -65,7 +65,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_maintenance_schedule_and_permissions(self):
         text = (WORKFLOWS/'private-history-cleanup.yml').read_text()
         self.assertEqual(event_keys(text), {'schedule', 'workflow_dispatch'})
-        self.assertIn("cron: '30 20 * * *'", text)
+        self.assertIn("cron: '30 20 * * 6'", text)
         self.assertIn("github.actor == 'chaonpu'", text)
         self.assertIn("github.ref == 'refs/heads/main'", text)
         self.assertIn('contents: read', text)
