@@ -3250,6 +3250,16 @@
         "tag": "staged-apk-v3.6.6-signrun-47163839309",
         "releaseId": 468112883
       }
+    },
+    "251": {
+      "sourceCommit": "cbeeaca7ef080af7eef8c39b8a7f8891513b42c4",
+      "versionName": "3.6.7",
+      "versionCode": 251,
+      "testRunId": 47250794567,
+      "signingRunId": 47253115952,
+      "updateLog": "v3.6.7\n\u4fee\u590d\u6301\u4ed3\u56fe\u8868\u76d8\u4e2d\u6210\u4ea4\u91cf\u7f3a\u5931\u3002\u80a1\u7968\u548c\u573a\u5185 ETF \u7684\u5f53\u65e5\u65e5 K \u4e0e\u526f\u56fe\u91cf\u67f1\u968f\u540c\u4e00\u6761\u6709\u6548\u62a5\u4ef7\u66f4\u65b0\uff0c\u6309\u4ea4\u6613\u65e5\u7d2f\u8ba1\u91cf\u5237\u65b0\uff0c\u6536\u76d8\u540e\u8854\u63a5\u6b63\u5f0f\u65e5 K\u3002",
+      "forceUpdate": false,
+      "phase": "staging_reserved"
     }
   }
 }
