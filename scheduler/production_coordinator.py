@@ -88,7 +88,9 @@ def prepare(ports, cfg, task, day, mode, state):
             proof = inspect(ports.private_reader(),task,day,datetime.now(timezone.utc),mode,
                             expected_run_id=rid,expected_workflow=workflow,
                             expected_calendar_revision=ports.env.get("ZIWU_CALENDAR_REVISION") or None)
-            if proof.get("evidenceStatus") == "hold_evidence_steps_pending" and metadata_retries < 24:
+            # inspect() tests the original five-minute freshness window on
+            # every read. Stop earlier only when it returns definitive evidence.
+            if proof.get("evidenceStatus") == "hold_evidence_steps_pending" and metadata_retries < 30:
                 if metadata_retries == 0:
                     print(json.dumps({"phase": "waiting_for_readiness_steps", "runId": rid}), flush=True)
                 metadata_retries += 1

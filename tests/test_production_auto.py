@@ -52,7 +52,7 @@ class AutomaticStrategyTests(unittest.TestCase):
         fresh = {"evidenceStatus": "private_readiness_run_and_dated_job_match", "marketDataReady": True, "sourceSha": sha}
         stale = {"evidenceStatus": "hold_evidence_stale_or_future", "marketDataReady": False, "sourceSha": ""}
         for results, waits, passes in (([pending, fresh], 1, True), ([pending, stale], 1, False),
-                                       ([pending] * 25, 24, False)):
+                                       ([pending] * 31, 30, False)):
             with self.subTest(waits=waits, passes=passes):
                 ports = Mock()
                 ports.env = {"CHAONPU_ACTIONS_READ_TOKEN": "synthetic"}
