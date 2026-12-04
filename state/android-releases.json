@@ -3367,7 +3367,18 @@
       "signingRunId": 47349960959,
       "updateLog": "v3.7.1\n\u6052\u6307\u671f\u8d27\u3001\u6052\u79d1\u671f\u8d27\u591c\u76d8\u884c\u60c5\u6309\u4e0b\u4e00\u4ea4\u6613\u65e5\u5f62\u6210\u65e5K\uff0c\u6536\u76d8\u53ca\u91cd\u65b0\u6253\u5f00\u56fe\u8868\u540e\u4fdd\u7559\u540c\u5408\u7ea6\u91cf\u4ef7\uff0c\u7ecf\u6d4e\u901a\u8865\u53d1\u539f\u751f\u65e5\u7ebf\u540e\u81ea\u52a8\u5207\u6362\u3002\u884c\u60c5\u9875\u4e0e\u6301\u4ed3\u56fe\u8868\u540c\u6b65\u663e\u793a\u53ef\u6838\u5b9e\u7684\u6210\u4ea4\u91cf\uff0c\u6e2f\u80a1\u6307\u6570\u6807\u6ce8\u6210\u4ea4\u989d\uff0c\u7f3a\u91cf\u65f6\u663e\u793a\u6a2a\u7ebf\u3002",
       "forceUpdate": false,
-      "phase": "staging_reserved"
+      "phase": "prepared",
+      "publishRequest": {
+        "sourceUrl": "https://github.com/chaonpu/Runner/releases/download/staged-apk-v3.7.1-signrun-47349960959/ziwuxilv-verified-v3.7.1.zip",
+        "artifactSha256": "45e4f62343dd046f74bf7b78c44401560a813d0bc69fd0a6d3e74aa425693204",
+        "sourceCommit": "88564ac1e9ca752caf81dd1b668374e2c817cf09",
+        "versionName": "3.7.1",
+        "versionCode": 255,
+        "apkSha256": "1524bfa03272f5a50adc5a8ee82452546f321c0c4df49d85ec3c544e08b72c53",
+        "signingCertificateSha256": "bef3f5cbb2989734f20740eddaac3e105dfecb6c63ea9275e178eedd892ec105",
+        "updateLog": "v3.7.1\n\u6052\u6307\u671f\u8d27\u3001\u6052\u79d1\u671f\u8d27\u591c\u76d8\u884c\u60c5\u6309\u4e0b\u4e00\u4ea4\u6613\u65e5\u5f62\u6210\u65e5K\uff0c\u6536\u76d8\u53ca\u91cd\u65b0\u6253\u5f00\u56fe\u8868\u540e\u4fdd\u7559\u540c\u5408\u7ea6\u91cf\u4ef7\uff0c\u7ecf\u6d4e\u901a\u8865\u53d1\u539f\u751f\u65e5\u7ebf\u540e\u81ea\u52a8\u5207\u6362\u3002\u884c\u60c5\u9875\u4e0e\u6301\u4ed3\u56fe\u8868\u540c\u6b65\u663e\u793a\u53ef\u6838\u5b9e\u7684\u6210\u4ea4\u91cf\uff0c\u6e2f\u80a1\u6307\u6570\u6807\u6ce8\u6210\u4ea4\u989d\uff0c\u7f3a\u91cf\u65f6\u663e\u793a\u6a2a\u7ebf\u3002",
+        "forceUpdate": false
+      }
     }
   }
 }
