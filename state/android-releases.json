@@ -3433,7 +3433,12 @@
         "updateLog": "v3.7.3\n\u4fee\u590d WFG \u7b49\u7f8e\u80a1\u76d8\u4e2d\u62a5\u4ef7\u5b57\u6bb5\u51b2\u7a81\u65f6\u7684\u540c\u6e90\u65e5K\uff0c\u7edf\u4e00\u8d39\u57ce\u534a\u5bfc\u4f53\u6307\u6570\u540c\u4e00\u5206\u949f\u5185\u7684\u9876\u90e8\u62a5\u4ef7\u4e0e\u5206\u65f6\u672b\u4ef7\u3002\u4fee\u6b63\u65e5\u7ecf225\u671f\u8d27CFD\u591c\u76d8\u65f6\u6bb5\u548c\u8de8\u5468\u4ea4\u6613\u65e5\u5f52\u5c5e\uff0c\u79fb\u9664\u56fe\u8868\u9876\u90e8\u7684\u201c\u9ad8\u4f4e\u622a\u81f3\u201d\u63d0\u793a\u3002",
         "forceUpdate": false
       },
-      "publicRunId": 47405210280
+      "publicRunId": 47405210280,
+      "stagingCleanup": {
+        "status": "deleted",
+        "tag": "staged-apk-v3.7.3-signrun-47404723148",
+        "releaseId": 469597615
+      }
     }
   }
 }
