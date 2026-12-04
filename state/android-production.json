@@ -1640,7 +1640,7 @@
     "cbeeaca7ef080af7eef8c39b8a7f8891513b42c4": {
       "createdAt": "2026-12-04T02:20:18.777619+00:00",
       "liveSmoke": false,
-      "phase": "signer_started",
+      "phase": "signed_verified",
       "route": "hosted",
       "signingPrekeyRecovery": {
         "method": "explicit_prekey_failed_hosted_signer_new_policy",
@@ -1657,7 +1657,7 @@
       "signingRunId": 47253115952,
       "sourceSha": "cbeeaca7ef080af7eef8c39b8a7f8891513b42c4",
       "testRunId": 47250794567,
-      "updatedAt": "2026-12-04T02:38:12.373636+00:00"
+      "updatedAt": "2026-12-04T02:39:15.422380+00:00"
     },
     "ce0be22bf758f2621235a165bfc07c059cca5de1": {
       "createdAt": "2026-10-17T14:13:49.824463+00:00",
