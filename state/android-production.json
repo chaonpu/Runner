@@ -1639,6 +1639,12 @@
     },
     "cbeeaca7ef080af7eef8c39b8a7f8891513b42c4": {
       "createdAt": "2026-12-04T02:20:18.777619+00:00",
+      "lastFailure": {
+        "code": "android_signer_setup_or_handoff_failed_manual_review",
+        "recordedAt": "2026-12-04T02:32:44.290613+00:00",
+        "runId": 47252335568,
+        "stage": "signer"
+      },
       "liveSmoke": false,
       "phase": "signer_started",
       "route": "hosted",
