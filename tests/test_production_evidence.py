@@ -55,6 +55,12 @@ class EvidenceTests(unittest.TestCase):
         result = inspect(Reader(listing, jobs), "stock_us", "2026-10-16", NOW, expected_run_id=RID)
         self.assertEqual(result["evidenceStatus"], "hold_evidence_attestation_step_unverified")
 
+    def test_unrelated_pending_steps_do_not_delay_complete_proof(self):
+        listing, jobs = fixtures()
+        jobs["jobs"][0]["steps"].append({"name": "Post checkout", "status": "pending"})
+        result = inspect(Reader(listing, jobs), "stock_us", "2026-10-16", NOW, expected_run_id=RID)
+        self.assertTrue(result["marketDataReady"])
+
     def test_exact_fresh_run_dated_job_and_final_step_match(self):
         reader = Reader()
         result = self.inspect(reader)

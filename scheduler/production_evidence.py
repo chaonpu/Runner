@@ -104,22 +104,27 @@ def inspect(reader, task, day, now, publication_mode="formal", *, expected_run_i
         live = [s for s in job["steps"] if isinstance(s, dict) and s.get("name") == STEP]
         light = [s for s in job["steps"] if isinstance(s, dict) and s.get("name") == LIGHT_STEP]
         existing = [s for s in job["steps"] if isinstance(s, dict) and s.get("name") == EXISTING_STEP]
-        if task == "stock_us" and expected_run_id == rid and (
-                not job["steps"] or
-                (not live and not light and not existing) or
-                any(isinstance(s, dict) and s.get("status") in ("pending", "queued", "in_progress")
-                    for s in job["steps"])):
-            # A completed job can become visible before its steps. This
-            # result authorizes only another read of the same run.
-            return hold("hold_evidence_steps_pending")
+        # Only the exact acknowledged US run can signal a read-only retry.
+        # Unrelated queued cleanup steps do not affect complete proof.
+        exact_us_run = task == "stock_us" and expected_run_id == rid
+        def unpublished(steps):
+            return not steps or (len(steps) == 1 and
+                                 steps[0].get("status") in ("pending", "queued", "in_progress"))
         good = lambda step: step.get("status") == "completed" and step.get("conclusion") == "success"
         if expected_calendar_revision:
             if not re.fullmatch(r"[0-9a-f]{64}", expected_calendar_revision):
                 return hold("hold_calendar_revision_invalid")
             calendar_steps = [s for s in job["steps"] if s.get("name") == "Attest calendar snapshot " + expected_calendar_revision]
             if len(calendar_steps) != 1 or not good(calendar_steps[0]):
+                other_revision_attested = any(
+                    s.get("name", "").startswith("Attest calendar snapshot ") and good(s)
+                    for s in job["steps"] if isinstance(s, dict))
+                if exact_us_run and unpublished(calendar_steps) and not other_revision_attested:
+                    return hold("hold_evidence_steps_pending")
                 return hold("hold_calendar_snapshot_not_attested")
         if len(live) != 1 or len(light) > 1 or len(existing) > 1:
+            if exact_us_run and not live and len(light) <= 1 and len(existing) <= 1:
+                return hold("hold_evidence_steps_pending")
             return hold("hold_evidence_attestation_step_unverified")
         already_current = bool(existing and good(existing[0]))
         light_ready = bool(light and good(light[0]))
@@ -133,6 +138,9 @@ def inspect(reader, task, day, now, publication_mode="formal", *, expected_run_i
             steps = light
         else:
             if not good(live[0]) or light_ready:
+                if exact_us_run and (unpublished(live) or (live[0].get("conclusion") == "skipped"
+                                     and (unpublished(light) or unpublished(existing)))):
+                    return hold("hold_evidence_steps_pending")
                 return hold("hold_evidence_attestation_step_unverified")
             steps = live
         observed = timestamp(steps[0].get("completed_at"))
