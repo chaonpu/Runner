@@ -104,6 +104,14 @@ def inspect(reader, task, day, now, publication_mode="formal", *, expected_run_i
         live = [s for s in job["steps"] if isinstance(s, dict) and s.get("name") == STEP]
         light = [s for s in job["steps"] if isinstance(s, dict) and s.get("name") == LIGHT_STEP]
         existing = [s for s in job["steps"] if isinstance(s, dict) and s.get("name") == EXISTING_STEP]
+        if task == "stock_us" and expected_run_id == rid and (
+                not job["steps"] or
+                (not live and not light and not existing) or
+                any(isinstance(s, dict) and s.get("status") in ("pending", "queued", "in_progress")
+                    for s in job["steps"])):
+            # A completed job can become visible before its steps. This
+            # result authorizes only another read of the same run.
+            return hold("hold_evidence_steps_pending")
         good = lambda step: step.get("status") == "completed" and step.get("conclusion") == "success"
         if expected_calendar_revision:
             if not re.fullmatch(r"[0-9a-f]{64}", expected_calendar_revision):

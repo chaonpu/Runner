@@ -45,6 +45,35 @@ class AutomaticStrategyTests(unittest.TestCase):
                 self.assertEqual(inputs["readiness_profile"], "auto")
                 self.assertEqual(inputs["previous_verified_sha"], "a" * 40)
 
+    def test_delayed_step_metadata_never_repeats_dispatch_or_extends_freshness(self):
+        rid = 90000000001
+        sha = "b" * 40
+        pending = {"evidenceStatus": "hold_evidence_steps_pending", "marketDataReady": False, "sourceSha": ""}
+        fresh = {"evidenceStatus": "private_readiness_run_and_dated_job_match", "marketDataReady": True, "sourceSha": sha}
+        stale = {"evidenceStatus": "hold_evidence_stale_or_future", "marketDataReady": False, "sourceSha": ""}
+        for results, waits, passes in (([pending, fresh], 1, True), ([pending, stale], 1, False),
+                                       ([pending] * 25, 24, False)):
+            with self.subTest(waits=waits, passes=passes):
+                ports = Mock()
+                ports.env = {"CHAONPU_ACTIONS_READ_TOKEN": "synthetic"}
+                ports.requester.return_value = {"workflow_run_id": rid}
+                ports.run.return_value = {"event": "workflow_dispatch", "head_branch": "main", "run_attempt": 1,
+                    "path": ".github/workflows/production-readiness-cloud-us.yml",
+                    "status": "completed", "conclusion": "success", "head_sha": sha}
+                cfg = {"tasks": {"stock_us": {}}, "accounts": {"chaonpu": {}}}
+                with patch.object(c, "existing_attempt", return_value={"status": "no_active_run"}), \
+                     patch.object(c, "hosted_capacity", return_value="available"), \
+                     patch.object(c, "inspect", side_effect=results) as inspect, \
+                     patch.object(c.time, "sleep") as sleep, patch("sys.stdout", new_callable=io.StringIO):
+                    if passes:
+                        self.assertEqual(c.prepare(ports, cfg, "stock_us", "2026-10-19", "formal", {"tasks": []})["readinessRunId"], rid)
+                    else:
+                        with self.assertRaisesRegex(RegistryGuard, "fresh_private_readiness_not_verified"):
+                            c.prepare(ports, cfg, "stock_us", "2026-10-19", "formal", {"tasks": []})
+                ports.requester.assert_called_once()
+                self.assertEqual(sleep.call_count, waits)
+                self.assertTrue(all(call.kwargs["expected_run_id"] == rid for call in inspect.call_args_list))
+
     def test_acknowledged_readiness_id_has_bounded_404_visibility_grace(self):
         for task in ("stock_a", "stock_us"):
             with self.subTest(task=task):

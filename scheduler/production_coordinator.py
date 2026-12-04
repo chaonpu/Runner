@@ -73,6 +73,7 @@ def prepare(ports, cfg, task, day, mode, state):
     print(json.dumps({"phase":"private_readiness_started","runId":rid,"taskId":task+":"+day,"route":route}),flush=True)
     deadline = time.monotonic()+14400
     first_read = True
+    metadata_retries = 0
     while time.monotonic() < deadline:
         # Only the acknowledged, in-process readiness run gets the bounded 404
         # visibility grace period. Subsequent reads retain the strict adapter.
@@ -87,6 +88,15 @@ def prepare(ports, cfg, task, day, mode, state):
             proof = inspect(ports.private_reader(),task,day,datetime.now(timezone.utc),mode,
                             expected_run_id=rid,expected_workflow=workflow,
                             expected_calendar_revision=ports.env.get("ZIWU_CALENDAR_REVISION") or None)
+            if proof.get("evidenceStatus") == "hold_evidence_steps_pending" and metadata_retries < 24:
+                if metadata_retries == 0:
+                    print(json.dumps({"phase": "waiting_for_readiness_steps", "runId": rid}), flush=True)
+                metadata_retries += 1
+                time.sleep(10)
+                continue
+            if proof.get("evidenceStatus", "").startswith("hold_"):
+                print(json.dumps({"phase": "readiness_evidence_held", "reason": proof["evidenceStatus"],
+                                  "runId": rid, "metadataRetries": metadata_retries}), flush=True)
             need((proof["marketDataReady"] is True
                   or proof.get("sourceSamplesReady") is True
                   or proof.get("alreadyCurrent") is True)

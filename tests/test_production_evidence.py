@@ -40,6 +40,21 @@ class EvidenceTests(unittest.TestCase):
     def inspect(self, reader):
         return inspect(reader, "stock_us", "2026-10-16", NOW)
 
+    def test_incomplete_job_steps_only_signal_a_read_only_retry_for_the_exact_us_run(self):
+        listing, jobs = fixtures()
+        for steps in ([], [{"name": "Install dependencies", "status": "completed", "conclusion": "success"}],
+                      [{"name": STEP, "status": "in_progress"}]):
+            with self.subTest(steps=steps):
+                jobs["jobs"][0]["steps"] = steps
+                result = inspect(Reader(listing, jobs), "stock_us", "2026-10-16", NOW, expected_run_id=RID)
+                self.assertEqual(result["evidenceStatus"], "hold_evidence_steps_pending")
+                self.assertFalse(result["marketDataReady"])
+                self.assertFalse(result["sourceSamplesReady"])
+                self.assertEqual(result["sourceSha"], "")
+        jobs["jobs"][0]["steps"] = [{"name": STEP, "status": "completed", "conclusion": "failure"}]
+        result = inspect(Reader(listing, jobs), "stock_us", "2026-10-16", NOW, expected_run_id=RID)
+        self.assertEqual(result["evidenceStatus"], "hold_evidence_attestation_step_unverified")
+
     def test_exact_fresh_run_dated_job_and_final_step_match(self):
         reader = Reader()
         result = self.inspect(reader)
