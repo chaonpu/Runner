@@ -827,11 +827,11 @@
     "55925171eca8c7e6bd0608edfe46f95479dc6aef": {
       "createdAt": "2026-12-07T04:25:43.264043+00:00",
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "test_verified",
       "route": "hosted",
       "sourceSha": "55925171eca8c7e6bd0608edfe46f95479dc6aef",
       "testRunId": 47749207437,
-      "updatedAt": "2026-12-07T04:25:47.146684+00:00"
+      "updatedAt": "2026-12-07T04:41:02.283631+00:00"
     },
     "580951fab35aadff8fee715c77707ceead1e0338": {
       "createdAt": "2026-10-24T04:01:54.448002+00:00",
