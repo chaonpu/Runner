@@ -3529,7 +3529,7 @@
       "signingRunId": 47771796897,
       "updateLog": "v3.7.7\n\u6062\u590d\u5bcc\u65f6\u4e2d\u56fdA50\u671f\u8d27CFD\u8de8\u5468\u672b\u591c\u76d8\u5206\u65f6\u3002\u97e9\u56fd\u7efc\u5408\u6307\u6570\u548c\u65e5\u7ecf225\u8bc6\u522b\u6536\u76d8\u96c6\u5408\u7ade\u4ef7\uff0c\u4fdd\u7559\u539f\u751f\u6536\u76d8\u5206\u949f\u53ca\u72ec\u7acb\u62a5\u4ef7\u3002\u4fee\u590d\u5370\u5ea6SENSEX\u540c\u4e00\u5206\u949f\u5185\u53cd\u590d\u63d0\u793a\u4ef7\u683c\u5f85\u6838\u9a8c\u3002\u7f8e\u80a1\u6362\u4ed3\u671f\u95f4\u6309\u5b9e\u9645\u6301\u4ed3\u7edf\u8ba1\u53ea\u6570\u548c\u6da8\u8dcc\u5206\u5e03\u3002",
       "forceUpdate": false,
-      "phase": "prepared",
+      "phase": "dispatch_reserved",
       "publishRequest": {
         "sourceUrl": "https://github.com/chaonpu/Runner/releases/download/staged-apk-v3.7.7-signrun-47771796897/ziwuxilv-verified-v3.7.7.zip",
         "artifactSha256": "925539a52d272a1d2514e517ce6faf9a2be462992037c26a907ed430e6a24ecc",
