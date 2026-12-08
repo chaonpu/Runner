@@ -455,6 +455,118 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(ports.load.call_count, 2)
 
 
+    def us_noeffect_fixture(self):
+        cfg, target, memory, failure = self.cloud_fixture()
+        row = memory[0]["tasks"][0]
+        row.update(id="stock_us:" + DAY, task="stock_us", workflow="run-us.yml",
+                   status="hold", runId=RUN)
+        failure["jobs"][0]["name"] = f"effect-v1:stock_us:{DAY}:{OWNER}:formal"
+        def step(name, result):
+            return {"name": name, "conclusion": result}
+        failure["jobs"][0]["steps"] = [
+            step("Validate optional Runner task identity", "success"),
+            step("Verify authoritative database bytes before business changes", "success"),
+            step("Admit exact RUNNER task and Stock run binding before coordinated business", "success"),
+            step("Check coordinated settled inputs are still current", "success"),
+            step("Reconcile verified US ledger projection", "skipped"),
+            step("Validate cloud catalog", "success"),
+            step("Run US strategy with retry", "failure"),
+            step("Show generated result summary", "success"),
+            step("Verify approved mobile HTML full report", "skipped"),
+            step("Verify private snapshot contract", "skipped"),
+            step("Publish verified snapshot and ledger to private database", "skipped"),
+            step("Synchronize coordinated inputs to the confirmed settled ledger", "skipped"),
+            step("Save successful strategy state", "skipped"),
+            step("Save failure-safe caches", "success"),
+            step("Verify and attest published ledger receipt", "skipped"),
+            step("Send US mail only after verified ledger publication", "skipped"),
+            step("Seal postrun-verified US code and rule fingerprint", "skipped"),
+            step("Post Checkout theoretical-holdings repository", "success"),
+            step("Post Checkout repository", "success"),
+            step("Complete job", "success"),
+        ]
+        proof = run()
+        proof["path"] = ".github/workflows/run-us.yml@refs/heads/main"
+        target.run.return_value = proof
+        coordinator = {
+            "id": OWNER, "repository": {"full_name": "chaonpu/Runner"},
+            "path": ".github/workflows/stock-us.yml@refs/heads/main",
+            "event": "workflow_dispatch", "head_branch": "main",
+            "run_attempt": 1, "status": "completed", "conclusion": "failure",
+            "inputs": {"execute": True},
+        }
+        reader = target.private_reader.return_value
+        reader.get.side_effect = lambda endpoint: (
+            deepcopy(failure) if "/jobs?" in endpoint else
+            deepcopy(coordinator) if endpoint.endswith(f"/actions/runs/{OWNER}") else
+            {"total_count": 1, "workflow_runs": [deepcopy(proof)]})
+        return cfg, target, memory, failure, proof
+
+    def retire_us_noeffect(self, target):
+        with patch("scheduler.production_ports.context", return_value=OWNER):
+            return target.retire_prebusiness_hold("stock_us", DAY)
+
+    def test_cloud_us_failed_calculation_with_all_effects_skipped_archived_once(self):
+        cfg, target, memory, _, _ = self.us_noeffect_fixture()
+        recovered = self.retire_us_noeffect(target)
+        self.assertEqual(recovered["status"], "cloud_noeffect_recovery_attested")
+        self.assertEqual(recovered["originalRunId"], RUN)
+        self.assertEqual(recovered["dispatches"], 0)
+        self.assertEqual(memory[0]["tasks"], [])
+        self.assertEqual(memory[0]["retiredNoEffectFailures"][0]["runId"], RUN)
+        validate(cfg, memory[0])
+        target.requester.assert_called_once()
+
+        # Reintroducing the same day after a failed second attempt must not
+        # retire it again, even if the new run differs.
+        old = deepcopy(memory[0]["retiredNoEffectFailures"][0])
+        new = deepcopy(old)
+        new.update(runId=RUN + 1, coordinatorRunId=OWNER + 1)
+        memory[0]["tasks"].append(new)
+        target.requester.reset_mock()
+        with self.assertRaisesRegex(RegistryGuard, "once_per_session"):
+            self.retire_us_noeffect(target)
+        target.requester.assert_not_called()
+
+    def test_cloud_us_noeffect_requires_every_publication_step_skipped(self):
+        for name in (
+            "Publish verified snapshot and ledger to private database",
+            "Synchronize coordinated inputs to the confirmed settled ledger",
+            "Save successful strategy state",
+            "Verify and attest published ledger receipt",
+            "Send US mail only after verified ledger publication",
+        ):
+            with self.subTest(name=name):
+                _, target, memory, failure, _ = self.us_noeffect_fixture()
+                for step in failure["jobs"][0]["steps"]:
+                    if step["name"] == name:
+                        step["conclusion"] = "success"
+                with self.assertRaisesRegex(RegistryGuard, "publication_not_skipped"):
+                    self.retire_us_noeffect(target)
+                target.requester.assert_not_called()
+
+    def test_cloud_us_noeffect_rejects_extra_business_and_identity_drift(self):
+        for variant in ("unknown_postwork", "second_failure", "missing_preflight",
+                        "wrong_source", "wrong_original_run"):
+            with self.subTest(variant=variant):
+                _, target, _, failure, proof = self.us_noeffect_fixture()
+                steps = failure["jobs"][0]["steps"]
+                if variant == "unknown_postwork":
+                    steps.insert(-1, {"name": "Post unknown mutation", "conclusion": "success"})
+                elif variant == "second_failure":
+                    steps.insert(-1, {"name": "Other business", "conclusion": "failure"})
+                elif variant == "missing_preflight":
+                    next(x for x in steps if x["name"] == "Validate cloud catalog")["conclusion"] = "skipped"
+                elif variant == "wrong_source":
+                    proof["head_sha"] = "a" * 40
+                    target.run.return_value = proof
+                else:
+                    target.run.return_value = {**proof, "id": RUN + 1}
+                with self.assertRaises(RegistryGuard):
+                    self.retire_us_noeffect(target)
+                target.requester.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
 
