@@ -1,59 +1,5 @@
 {
   "builds": {
-    "5d6745a9acc5cfc48c518fc7cada0c7ded73efc8": {
-      "createdAt": "2026-12-08T18:10:30Z",
-      "liveSmoke": false,
-      "phase": "signed_verified",
-      "route": "hosted",
-      "signingRoute": "cloud",
-      "signingRunId": 48130470228,
-      "sourceSha": "5d6745a9acc5cfc48c518fc7cada0c7ded73efc8",
-      "testRunId": 48127026298,
-      "updatedAt": "2026-12-08T18:29:07Z",
-      "independentRunReconciliation": {
-        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
-        "testAttempt": 1,
-        "signingAttempt": 1,
-        "signedAssetSha256": "16561bce96845f20aa64ae7e116f6326d0074d92fd944d013d71dcf06ba9851a",
-        "signingJobId": 147704969156
-      }
-    },
-    "61e4f3fe164f9e9591fb8b2617883380d5a29f10": {
-      "createdAt": "2026-12-08T07:37:38Z",
-      "liveSmoke": false,
-      "phase": "signed_verified",
-      "route": "hosted",
-      "signingRoute": "cloud",
-      "signingRunId": 48014622396,
-      "sourceSha": "61e4f3fe164f9e9591fb8b2617883380d5a29f10",
-      "testRunId": 48012256961,
-      "updatedAt": "2026-12-08T07:54:52Z",
-      "independentRunReconciliation": {
-        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
-        "testAttempt": 1,
-        "signingAttempt": 1,
-        "signedAssetSha256": "eeef6f3a06806ef50d22562aeea23de021d41e39c34b91075e09c754753bb6f6",
-        "signingJobId": 147300549596
-      }
-    },
-    "4752bbe14af84f250cfdca23a636aae4f1c4ca31": {
-      "createdAt": "2026-12-08T06:59:28Z",
-      "liveSmoke": false,
-      "phase": "signed_verified",
-      "route": "hosted",
-      "signingRoute": "cloud",
-      "signingRunId": 48009305996,
-      "sourceSha": "4752bbe14af84f250cfdca23a636aae4f1c4ca31",
-      "testRunId": 48006757953,
-      "updatedAt": "2026-12-08T07:18:13Z",
-      "independentRunReconciliation": {
-        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
-        "testAttempt": 1,
-        "signingAttempt": 1,
-        "signedAssetSha256": "b41d38a0259cdb5a34c3e8588db84d8e556c10ff616ee23587d784c153c521d2",
-        "signingJobId": 147283076925
-      }
-    },
     "0132240e331c0b1bc4b97d863f302a81b8c914c1": {
       "createdAt": "2026-11-06T15:51:52.085923+00:00",
       "liveSmoke": false,
@@ -289,30 +235,30 @@
     },
     "1c1f2dad79390859291660af2b41e02a47605ca5": {
       "createdAt": "2026-12-07T19:13:45.215765+00:00",
-      "liveSmoke": false,
-      "phase": "signed_verified",
-      "route": "hosted",
-      "sourceSha": "1c1f2dad79390859291660af2b41e02a47605ca5",
-      "testRunId": 47896007829,
-      "updatedAt": "2026-12-07T23:40:17Z",
       "independentRunReconciliation": {
         "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
-        "testAttempt": 1,
-        "signingAttempt": 1,
-        "signedAssetSha256": "cd65c92fe77e3069ee7a43a6b2a9c738697b307a43e6dea52ad158a3e2863e87",
-        "signingJobId": 147073007668,
-        "originalOrphanedTestRunId": 47899684783,
         "originalFailure": {
           "code": "run_deadline_original_id_must_be_reviewed",
           "recordedAt": "2026-12-07T22:14:06.478581+00:00",
           "runId": 47899684783,
           "stage": "test"
         },
+        "originalOrphanedTestRunId": 47899684783,
+        "publicApkSha256": "54cd65194bf104eb141121aa388eaad58ce10b1bb65ac3e2a1a1d4bf40bbc54d",
         "publicReleaseTag": "v3.8.2",
-        "publicApkSha256": "54cd65194bf104eb141121aa388eaad58ce10b1bb65ac3e2a1a1d4bf40bbc54d"
+        "signedAssetSha256": "cd65c92fe77e3069ee7a43a6b2a9c738697b307a43e6dea52ad158a3e2863e87",
+        "signingAttempt": 1,
+        "signingJobId": 147073007668,
+        "testAttempt": 1
       },
+      "liveSmoke": false,
+      "phase": "signed_verified",
+      "route": "hosted",
+      "signingRoute": "cloud",
       "signingRunId": 47946430352,
-      "signingRoute": "cloud"
+      "sourceSha": "1c1f2dad79390859291660af2b41e02a47605ca5",
+      "testRunId": 47896007829,
+      "updatedAt": "2026-12-07T23:40:17Z"
     },
     "1cca59793ba84582b9325155adf46f95307ffeb1": {
       "createdAt": "2026-12-02T16:24:22.452565+00:00",
@@ -802,6 +748,24 @@
       "testRunId": 46904119484,
       "updatedAt": "2026-12-02T14:52:47.545204+00:00"
     },
+    "4752bbe14af84f250cfdca23a636aae4f1c4ca31": {
+      "createdAt": "2026-12-08T06:59:28Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "signedAssetSha256": "b41d38a0259cdb5a34c3e8588db84d8e556c10ff616ee23587d784c153c521d2",
+        "signingAttempt": 1,
+        "signingJobId": 147283076925,
+        "testAttempt": 1
+      },
+      "liveSmoke": false,
+      "phase": "signed_verified",
+      "route": "hosted",
+      "signingRoute": "cloud",
+      "signingRunId": 48009305996,
+      "sourceSha": "4752bbe14af84f250cfdca23a636aae4f1c4ca31",
+      "testRunId": 48006757953,
+      "updatedAt": "2026-12-08T07:18:13Z"
+    },
     "4bfca76907dbc87631d747935751012825888976": {
       "createdAt": "2026-12-07T08:42:37.716080+00:00",
       "liveSmoke": false,
@@ -966,6 +930,24 @@
       "testRunId": 40060715423,
       "updatedAt": "2026-10-24T04:15:49.185048+00:00"
     },
+    "5d6745a9acc5cfc48c518fc7cada0c7ded73efc8": {
+      "createdAt": "2026-12-08T18:10:30Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "signedAssetSha256": "16561bce96845f20aa64ae7e116f6326d0074d92fd944d013d71dcf06ba9851a",
+        "signingAttempt": 1,
+        "signingJobId": 147704969156,
+        "testAttempt": 1
+      },
+      "liveSmoke": false,
+      "phase": "signed_verified",
+      "route": "hosted",
+      "signingRoute": "cloud",
+      "signingRunId": 48130470228,
+      "sourceSha": "5d6745a9acc5cfc48c518fc7cada0c7ded73efc8",
+      "testRunId": 48127026298,
+      "updatedAt": "2026-12-08T18:29:07Z"
+    },
     "5f73b14d55bbcb463585c9f3c7b58fa7de232ade": {
       "createdAt": "2026-12-03T12:31:55.735322+00:00",
       "liveSmoke": false,
@@ -976,6 +958,24 @@
       "sourceSha": "5f73b14d55bbcb463585c9f3c7b58fa7de232ade",
       "testRunId": 47106537726,
       "updatedAt": "2026-12-03T12:46:25.575660+00:00"
+    },
+    "61e4f3fe164f9e9591fb8b2617883380d5a29f10": {
+      "createdAt": "2026-12-08T07:37:38Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "signedAssetSha256": "eeef6f3a06806ef50d22562aeea23de021d41e39c34b91075e09c754753bb6f6",
+        "signingAttempt": 1,
+        "signingJobId": 147300549596,
+        "testAttempt": 1
+      },
+      "liveSmoke": false,
+      "phase": "signed_verified",
+      "route": "hosted",
+      "signingRoute": "cloud",
+      "signingRunId": 48014622396,
+      "sourceSha": "61e4f3fe164f9e9591fb8b2617883380d5a29f10",
+      "testRunId": 48012256961,
+      "updatedAt": "2026-12-08T07:54:52Z"
     },
     "62bd2ac99e46c55d92aa3908a42199ff4cc6a299": {
       "createdAt": "2026-12-07T06:02:35.552484+00:00",
@@ -1074,6 +1074,13 @@
     },
     "68ad52a61bc5306f607f589a520c3455350509c6": {
       "createdAt": "2026-12-08T05:30:39Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "signedAssetSha256": "8676751d9b4be9f6d8d82f32777b7b5e2fb2a9d9c975bc35a3b1bf69331e3c9b",
+        "signingAttempt": 1,
+        "signingJobId": 147246529178,
+        "testAttempt": 1
+      },
       "liveSmoke": false,
       "phase": "signed_verified",
       "route": "hosted",
@@ -1081,14 +1088,7 @@
       "signingRunId": 47998168029,
       "sourceSha": "68ad52a61bc5306f607f589a520c3455350509c6",
       "testRunId": 47994797695,
-      "updatedAt": "2026-12-08T05:57:30Z",
-      "independentRunReconciliation": {
-        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
-        "testAttempt": 1,
-        "signingAttempt": 1,
-        "signedAssetSha256": "8676751d9b4be9f6d8d82f32777b7b5e2fb2a9d9c975bc35a3b1bf69331e3c9b",
-        "signingJobId": 147246529178
-      }
+      "updatedAt": "2026-12-08T05:57:30Z"
     },
     "68e3183edf43a57023984c7a1a097a6c7a083d5e": {
       "createdAt": "2026-11-23T05:38:35.821621+00:00",
@@ -1453,6 +1453,13 @@
       "testRunId": 39122420342,
       "updatedAt": "2026-10-18T11:14:19.159190+00:00"
     },
+    "95e40915fbc41925944c616a325a90604f8638df": {
+      "createdAt": "2026-12-08T18:53:23.949046+00:00",
+      "liveSmoke": false,
+      "phase": "reserved",
+      "route": "hosted",
+      "sourceSha": "95e40915fbc41925944c616a325a90604f8638df"
+    },
     "960db810946d510ffc187c8f997a32c6dd7a7327": {
       "createdAt": "2026-11-06T13:07:44.832272+00:00",
       "liveSmoke": false,
@@ -1645,6 +1652,14 @@
     },
     "acac87c3c49fb799f6739ea8daec6e48e8cec54b": {
       "createdAt": "2026-12-08T02:58:27Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "onlineValidationRunId": 47975085317,
+        "signedAssetSha256": "8c083a2e9e53b4c0f7260baf8750a7e1495a87b9794ae7ca6091f5ac85540e01",
+        "signingAttempt": 1,
+        "signingJobId": 147178248868,
+        "testAttempt": 1
+      },
       "liveSmoke": false,
       "phase": "signed_verified",
       "route": "hosted",
@@ -1652,15 +1667,7 @@
       "signingRunId": 47977448508,
       "sourceSha": "acac87c3c49fb799f6739ea8daec6e48e8cec54b",
       "testRunId": 47975085229,
-      "updatedAt": "2026-12-08T03:16:53Z",
-      "independentRunReconciliation": {
-        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
-        "testAttempt": 1,
-        "signingAttempt": 1,
-        "signedAssetSha256": "8c083a2e9e53b4c0f7260baf8750a7e1495a87b9794ae7ca6091f5ac85540e01",
-        "signingJobId": 147178248868,
-        "onlineValidationRunId": 47975085317
-      }
+      "updatedAt": "2026-12-08T03:16:53Z"
     },
     "ad697acff4f796128525c06b2bd6cc973adc67f5": {
       "createdAt": "2026-11-22T14:23:38.167092+00:00",
@@ -1790,6 +1797,13 @@
     },
     "b9ee7c20c014154ed07dfd88a1aeb9fd7a46554c": {
       "createdAt": "2026-12-08T04:27:39Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "signedAssetSha256": "fdae9f95612a85cd25bd21e8e301d728d80e0c07ef374636bfc9009c7d90ed75",
+        "signingAttempt": 1,
+        "signingJobId": 147216416980,
+        "testAttempt": 1
+      },
       "liveSmoke": false,
       "phase": "signed_verified",
       "route": "hosted",
@@ -1797,14 +1811,7 @@
       "signingRunId": 47989015594,
       "sourceSha": "b9ee7c20c014154ed07dfd88a1aeb9fd7a46554c",
       "testRunId": 47986711251,
-      "updatedAt": "2026-12-08T04:46:38Z",
-      "independentRunReconciliation": {
-        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
-        "testAttempt": 1,
-        "signingAttempt": 1,
-        "signedAssetSha256": "fdae9f95612a85cd25bd21e8e301d728d80e0c07ef374636bfc9009c7d90ed75",
-        "signingJobId": 147216416980
-      }
+      "updatedAt": "2026-12-08T04:46:38Z"
     },
     "ba5f3bf04bed77b0d0d390ed209813129e344129": {
       "createdAt": "2026-11-09T10:16:21.656153+00:00",
