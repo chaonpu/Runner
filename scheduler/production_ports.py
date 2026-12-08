@@ -476,7 +476,7 @@ class ProductionPorts(ReadOnlyPorts):
              and job.get("status") == "completed" and job.get("conclusion") == "failure",
              "cloud_noeffect_original_run_unverified")
         steps = job.get("steps")
-        need(isinstance(steps, list) and len(steps) >= 12
+        need(isinstance(steps, list) and len(steps) >= 2
              and all(isinstance(x, dict) for x in steps)
              and len({x.get("name") for x in steps}) == len(steps),
              "cloud_noeffect_steps_invalid")
@@ -485,6 +485,7 @@ class ProductionPorts(ReadOnlyPorts):
         need(phase.get(strategy) == "failure"
              and sum(x.get("conclusion") == "failure" for x in steps) == 1,
              "cloud_strategy_noeffect_phase_unverified")
+        need(len(steps) >= 12, "cloud_noeffect_steps_invalid")
         for name in (
             "Validate optional Runner task identity",
             "Verify authoritative database bytes before business changes",
