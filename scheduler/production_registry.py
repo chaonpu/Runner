@@ -70,7 +70,7 @@ def validate(config: dict, state: dict) -> dict:
     if (not isinstance(state, dict)
             or not {"schema", "tasks"}.issubset(state)
             or not set(state).issubset({"schema", "tasks", "description", "retiredPrebusinessFailures",
-                                        "retiredPrebusinessReservations"})
+                                        "retiredPrebusinessReservations", "retiredNoEffectFailures"})
             or state["schema"] != 1 or not isinstance(state["tasks"], list)):
         raise RegistryGuard("registry_schema_invalid")
     if "description" in state and (
@@ -183,6 +183,26 @@ def validate(config: dict, state: dict) -> dict:
     # archive kinds must not circumvent one another's single-retry limit.
     if {x["id"] for x in archived} & {x["id"] for x in reservations}:
         raise RegistryGuard("multiple_prebusiness_retries_for_same_session")
+    # A failed post-start US computation may be retired only by a separate
+    # exact-run attestation that proves zero downstream ledger/email effects.
+    # Preserve its original job, coordinator and commit identity forever.
+    no_effect = state.get("retiredNoEffectFailures", [])
+    if not isinstance(no_effect, list) or len(no_effect) > 64:
+        raise RegistryGuard("retired_no_effect_metadata_invalid")
+    if no_effect:
+        if (any(not isinstance(x, dict) or x.get("status") != "hold"
+                or x.get("task") != "stock_us" or x.get("route") != "cloud"
+                or type(x.get("runId")) is not int
+                for x in no_effect)
+                or len({x.get("id") for x in no_effect}) != len(no_effect)):
+            raise RegistryGuard("retired_no_effect_record_invalid")
+        validate(config, {"schema": 1, "tasks": no_effect})
+        archived_ids = {x["id"] for x in archived + reservations}
+        if ({x["id"] for x in no_effect} & archived_ids):
+            raise RegistryGuard("multiple_no_effect_retries_for_same_session")
+        all_active_runs = {x.get("runId") for x in state["tasks"]}
+        if any(x["runId"] in all_active_runs for x in no_effect):
+            raise RegistryGuard("retired_no_effect_active_run_conflict")
     return state
 
 
