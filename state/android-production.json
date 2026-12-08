@@ -1559,6 +1559,25 @@
       "testRunId": 46816544229,
       "updatedAt": "2026-12-02T05:36:40.507025+00:00"
     },
+    "acac87c3c49fb799f6739ea8daec6e48e8cec54b": {
+      "createdAt": "2026-12-08T02:58:27Z",
+      "liveSmoke": false,
+      "phase": "signed_verified",
+      "route": "hosted",
+      "signingRoute": "cloud",
+      "signingRunId": 47977448508,
+      "sourceSha": "acac87c3c49fb799f6739ea8daec6e48e8cec54b",
+      "testRunId": 47975085229,
+      "updatedAt": "2026-12-08T03:16:53Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "testAttempt": 1,
+        "signingAttempt": 1,
+        "signedAssetSha256": "8c083a2e9e53b4c0f7260baf8750a7e1495a87b9794ae7ca6091f5ac85540e01",
+        "signingJobId": 147178248868,
+        "onlineValidationRunId": 47975085317
+      }
+    },
     "ad697acff4f796128525c06b2bd6cc973adc67f5": {
       "createdAt": "2026-11-22T14:23:38.167092+00:00",
       "liveSmoke": false,
