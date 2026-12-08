@@ -1,5 +1,23 @@
 {
   "builds": {
+    "61e4f3fe164f9e9591fb8b2617883380d5a29f10": {
+      "createdAt": "2026-12-08T07:37:38Z",
+      "liveSmoke": false,
+      "phase": "signed_verified",
+      "route": "hosted",
+      "signingRoute": "cloud",
+      "signingRunId": 48014622396,
+      "sourceSha": "61e4f3fe164f9e9591fb8b2617883380d5a29f10",
+      "testRunId": 48012256961,
+      "updatedAt": "2026-12-08T07:54:52Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "testAttempt": 1,
+        "signingAttempt": 1,
+        "signedAssetSha256": "eeef6f3a06806ef50d22562aeea23de021d41e39c34b91075e09c754753bb6f6",
+        "signingJobId": 147300549596
+      }
+    },
     "4752bbe14af84f250cfdca23a636aae4f1c4ca31": {
       "createdAt": "2026-12-08T06:59:28Z",
       "liveSmoke": false,
