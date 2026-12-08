@@ -78,6 +78,7 @@ jobs:
           persist-credentials: false
       - name: Offline safety regressions
         run: |
+          python3 -m unittest discover -s tests -p test_active_run_filters.py -v
           python3 -m unittest discover -s tests -p test_android_production.py -v
           python3 -m unittest discover -s tests -p test_android_interrupted_recovery.py -v
           python3 -m unittest discover -s tests -p test_android_verified_test_recovery.py -v

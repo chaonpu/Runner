@@ -160,6 +160,53 @@ def runner_for_repo(repo: str, expected_name: str | None, spec: dict, env: dict)
 ACTIVE_RUN_STATES = ("queued", "in_progress", "waiting", "pending", "requested")
 
 
+# GitHub accepted this dispatch but never created a job; force-cancel returned
+# HTTP 409 ("not been queued yet"). Test main now uses a separate concurrency
+# group. Only this audited, immutable old request can be excluded; any evidence
+# of execution, another queued run, changed identity, or unavailable metadata
+# must retain the original fail-closed behavior.
+_ORPHANED_ANDROID_HOSTED_RUN = {
+    "id": 47899684783,
+    "workflow_id": 387749996,
+    "run_number": 106,
+    "head_sha": "1c1f2dad79390859291660af2b41e02a47605ca5",
+    "head_branch": "main",
+    "path": ".github/workflows/android-cloud-verified.yml",
+    "event": "workflow_dispatch",
+    "run_attempt": 1,
+    "status": "queued",
+    "conclusion": None,
+    "created_at": "2026-12-07T19:13:47Z",
+    "updated_at": "2026-12-07T19:13:47Z",
+}
+
+
+def _matches_orphaned_android_run(row):
+    return (isinstance(row, dict)
+            and all(key in row and type(row[key]) is type(value)
+                    and row[key] == value
+                    for key, value in _ORPHANED_ANDROID_HOSTED_RUN.items()))
+
+
+def _confirmed_orphaned_android_run(reader, repo, workflow, event, status, count, rows):
+    if not (repo == "anwpustudent-lab/Test"
+            and workflow == "android-cloud-verified.yml"
+            and event is None and status == "queued" and count == 1
+            and len(rows) == 1 and _matches_orphaned_android_run(rows[0])):
+        return False
+    path = f"/repos/{repo}/actions/runs/{_ORPHANED_ANDROID_HOSTED_RUN['id']}"
+    if not _matches_orphaned_android_run(reader.get(path)):
+        return False
+    jobs = reader.get(path + "/jobs?filter=all&per_page=100")
+    if not (type(jobs.get("total_count")) is int
+            and jobs["total_count"] == 0 and jobs.get("jobs") == []):
+        return False
+    # Re-read the run after checking all job attempts; do not trust a cached
+    # queued list if the run has changed or a rerun has started.
+    return _matches_orphaned_android_run(reader.get(path))
+
+
+
 def existing_attempt(repo: str, workflow: str | None, spec: dict, env: dict,
                      *, event: str | None = None,
                      reader_factory=GitHubReadOnly) -> dict:
@@ -197,6 +244,10 @@ def existing_attempt(repo: str, workflow: str | None, spec: dict, env: dict,
                     raise ValueError("filtered_run_missing_confirmed_status")
                 if event and rows[0].get("event") != event:
                     raise ValueError("filtered_run_event_unverified")
+                if _confirmed_orphaned_android_run(
+                        reader, repo, workflow, event, status, count, rows):
+                    # Continue checking the other four active states.
+                    continue
                 result.update(read="readable", status="active")
                 return result
             if rows:

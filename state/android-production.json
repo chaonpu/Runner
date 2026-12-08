@@ -289,18 +289,30 @@
     },
     "1c1f2dad79390859291660af2b41e02a47605ca5": {
       "createdAt": "2026-12-07T19:13:45.215765+00:00",
-      "lastFailure": {
-        "code": "run_deadline_original_id_must_be_reviewed",
-        "recordedAt": "2026-12-07T22:14:06.478581+00:00",
-        "runId": 47899684783,
-        "stage": "test"
-      },
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "signed_verified",
       "route": "hosted",
       "sourceSha": "1c1f2dad79390859291660af2b41e02a47605ca5",
-      "testRunId": 47899684783,
-      "updatedAt": "2026-12-07T19:13:48.566790+00:00"
+      "testRunId": 47896007829,
+      "updatedAt": "2026-12-07T23:40:17Z",
+      "independentRunReconciliation": {
+        "method": "owner_authorized_exact_successful_hosted_test_and_cloud_signer_reconciliation",
+        "testAttempt": 1,
+        "signingAttempt": 1,
+        "signedAssetSha256": "cd65c92fe77e3069ee7a43a6b2a9c738697b307a43e6dea52ad158a3e2863e87",
+        "signingJobId": 147073007668,
+        "originalOrphanedTestRunId": 47899684783,
+        "originalFailure": {
+          "code": "run_deadline_original_id_must_be_reviewed",
+          "recordedAt": "2026-12-07T22:14:06.478581+00:00",
+          "runId": 47899684783,
+          "stage": "test"
+        },
+        "publicReleaseTag": "v3.8.2",
+        "publicApkSha256": "54cd65194bf104eb141121aa388eaad58ce10b1bb65ac3e2a1a1d4bf40bbc54d"
+      },
+      "signingRunId": 47946430352,
+      "signingRoute": "cloud"
     },
     "1cca59793ba84582b9325155adf46f95307ffeb1": {
       "createdAt": "2026-12-02T16:24:22.452565+00:00",

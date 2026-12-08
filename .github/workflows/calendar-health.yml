@@ -13,6 +13,7 @@ on:
       - 'scheduler/production_session.py'
       - 'scheduler/production_coordinator.py'
       - 'scheduler/probes.py'
+      - 'tests/test_active_run_filters.py'
       - 'tests/test_production_ports.py'
       - 'tests/test_prebusiness_retry.py'
       - 'tests/test_production_registry.py'
@@ -52,6 +53,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_prebusiness_retry.py' -q
       - name: Verify read-only API retries, no repeated dispatch and workflow entry contract
         run: |
+          python3 -m unittest discover -s tests -p 'test_active_run_filters.py' -v
           python3 -m unittest discover -s tests -p 'test_read_transport.py' -v
           python3 -m unittest discover -s tests -p 'test_workflow_contract.py' -v
       - name: Read actual calendar coverage, source health and successful workflow history
