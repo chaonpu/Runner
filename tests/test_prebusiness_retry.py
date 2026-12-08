@@ -544,6 +544,8 @@ class RecoveryTests(unittest.TestCase):
                 with self.assertRaisesRegex(RegistryGuard, "publication_not_skipped"):
                     self.retire_us_noeffect(target)
                 target.requester.assert_not_called()
+                self.assertEqual(memory[0]["tasks"][0]["status"], "hold")
+                self.assertNotIn("retiredNoEffectFailures", memory[0])
 
     def test_cloud_us_noeffect_rejects_extra_business_and_identity_drift(self):
         for variant in ("unknown_postwork", "second_failure", "missing_preflight",
