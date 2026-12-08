@@ -1,5 +1,21 @@
 {
   "description": "Public-safe task metadata only. No source code, positions, customer details or secrets.",
+  "retiredNoEffectFailures": [
+    {
+      "coordinatorRunId": 47948174626,
+      "createdAt": "2026-12-07T23:51:45.240821+00:00",
+      "id": "stock_us:2026-12-07",
+      "publicationMode": "formal",
+      "repo": "chaonpu/Stock",
+      "route": "cloud",
+      "runId": 47948455436,
+      "sourceSha": "4c9094b7610661121288cc8f161b7bedde6e0d79",
+      "status": "hold",
+      "task": "stock_us",
+      "updatedAt": "2026-12-07T23:55:27.978567+00:00",
+      "workflow": "run-us.yml"
+    }
+  ],
   "retiredPrebusinessFailures": [
     {
       "coordinatorRunId": 40283227241,
@@ -1122,21 +1138,18 @@
       "task": "stock_a",
       "updatedAt": "2026-12-07T07:06:13.548120+00:00",
       "workflow": "run-a-share.yml"
-    }
-  ],
-  "retiredNoEffectFailures": [
+    },
     {
-      "coordinatorRunId": 47948174626,
-      "createdAt": "2026-12-07T23:51:45.240821+00:00",
+      "coordinatorRunId": 47952042146,
+      "createdAt": "2026-12-08T00:18:33.661882+00:00",
       "id": "stock_us:2026-12-07",
       "publicationMode": "formal",
       "repo": "chaonpu/Stock",
       "route": "cloud",
-      "runId": 47948455436,
-      "sourceSha": "4c9094b7610661121288cc8f161b7bedde6e0d79",
-      "status": "hold",
+      "sourceSha": "dbab2cd551b89fffe85dd450e19997861fb15f23",
+      "status": "reserved",
       "task": "stock_us",
-      "updatedAt": "2026-12-07T23:55:27.978567+00:00",
+      "updatedAt": "2026-12-08T00:18:33.661882+00:00",
       "workflow": "run-us.yml"
     }
   ]
