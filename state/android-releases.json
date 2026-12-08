@@ -3837,7 +3837,12 @@
         "updateLog": "v3.8.9\n\u4fee\u590d\u65b0\u6d6aA50\u671f\u8d27CFD\u591c\u76d8\u4ea4\u6613\u65e5\u4e0e\u65e5K\u4e0d\u4e00\u81f4\uff1a\u7edf\u4e00\u62a5\u4ef7\u3001\u539f\u751f\u5206\u65f6\u53ca\u65e5\u5468\u6708K\u4ea4\u6613\u65e5\uff0c\u666e\u901a\u5468\u4e94\u591c\u76d8\u5f52\u5165\u4e0b\u4e00\u5468\u4e00\uff1b\u4fdd\u7559\u72ec\u7acb\u5f00\u95ed\u5e02\u6821\u9a8c\uff0c\u672a\u6765\u65e5K\u4ec5\u5141\u8bb8\u5df2\u6838\u9a8c\u540c\u6e90\u591c\u76d8\uff0c\u8282\u5047\u65e5\u4e0e\u672a\u77e5\u65e5\u5386\u4ecd\u4e25\u683c\u6838\u9a8c\u3002",
         "forceUpdate": false
       },
-      "publicRunId": 48138752770
+      "publicRunId": 48138752770,
+      "stagingCleanup": {
+        "status": "deleted",
+        "tag": "staged-apk-v3.8.9-signrun-48138182639",
+        "releaseId": 474207549
+      }
     }
   }
 }
