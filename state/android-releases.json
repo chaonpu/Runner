@@ -3678,9 +3678,8 @@
       },
       "publicRunId": 47981471026,
       "stagingCleanup": {
-        "status": "deleted",
-        "tag": "staged-apk-v3.8.3-signrun-47977448508",
-        "releaseId": 473208405
+        "status": "already_absent",
+        "tag": "staged-apk-v3.8.3-signrun-47977448508"
       }
     }
   }
