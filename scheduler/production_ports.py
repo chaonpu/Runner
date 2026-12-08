@@ -312,7 +312,9 @@ class ProductionPorts(ReadOnlyPorts):
         need(not any(x.get("id") == key for x in
                      state.get("retiredPrebusinessFailures", []))
              and not any(x.get("id") == key for x in
-                         state.get("retiredPrebusinessReservations", [])),
+                         state.get("retiredPrebusinessReservations", []))
+             and not any(x.get("id") == key for x in
+                         state.get("retiredNoEffectFailures", [])),
              "prebusiness_recovery_once_per_session")
         receipt = self.original_dispatch_receipt(
             key, row["workflow"], row["sourceSha"], row["coordinatorRunId"],
@@ -415,6 +417,122 @@ class ProductionPorts(ReadOnlyPorts):
                 "originalRunId": run["id"], "businessVerified": False,
                 "archived": True, "dispatches": 0}
 
+    def retire_failed_cloud_us_no_effect(self, cfg, state, blob, row):
+        """Archive one proven FAILED computation with no ledger/email effect.
+
+        This is not a generic post-business retry. It is restricted to the
+        exact original coordinated US formal run with a failed strategy step
+        and independently observed SKIPPED publication/receipt/mail steps.
+        All other outcomes, unknown metadata, or a second retry fail closed.
+        """
+        key = row["id"]
+        need(row.get("task") == "stock_us" and row.get("route") == "cloud"
+             and row.get("publicationMode") == "formal"
+             and row.get("status") == "hold"
+             and type(row.get("runId")) is int
+             and bool(SHA.fullmatch(str(row.get("sourceSha", "")))),
+             "cloud_noeffect_scope_invalid")
+        for field in ("retiredPrebusinessFailures", "retiredPrebusinessReservations",
+                      "retiredNoEffectFailures"):
+            need(not any(x.get("id") == key for x in state.get(field, [])),
+                 "cloud_noeffect_once_per_session")
+        receipt = self.original_dispatch_receipt(
+            key, row["workflow"], row["sourceSha"], row["coordinatorRunId"],
+            row["publicationMode"], row["createdAt"], row["route"])
+        need(receipt is not None, "cloud_noeffect_original_dispatch_unverified")
+        original, job = receipt
+        need(original.get("id") == row["runId"], "cloud_noeffect_run_binding_mismatch")
+        coordinator = self.private_reader().get(
+            PUBLIC + f"/actions/runs/{row['coordinatorRunId']}")
+        need(coordinator.get("id") == row["coordinatorRunId"]
+             and coordinator.get("repository", {}).get("full_name") == "chaonpu/Runner"
+             and coordinator.get("path", "").split("@")[0] in (
+                 ".github/workflows/stock-us.yml", ".github/workflows/production-dispatch.yml")
+             and coordinator.get("event") == "workflow_dispatch"
+             and coordinator.get("head_branch") == "main"
+             and coordinator.get("run_attempt") == 1
+             and coordinator.get("status") == "completed"
+             and coordinator.get("conclusion") == "failure",
+             "cloud_noeffect_coordinator_unverified")
+        if coordinator.get("inputs") is not None:
+            inputs = coordinator["inputs"]
+            dedicated = coordinator.get("path", "").split("@")[0].endswith("/stock-us.yml")
+            need(isinstance(inputs, dict)
+                 and (inputs.get("task") == "stock_us"
+                      or (dedicated and "task" not in inputs
+                          and inputs.get("execute") in (True, "true")))
+                 and inputs.get("business_date") in (None, "", key.split(":", 1)[1]),
+                 "cloud_noeffect_coordinator_inputs_unverified")
+        run = self.run(row["repo"], original["id"])
+        need(run.get("id") == row["runId"]
+             and run.get("repository", {}).get("full_name") == "chaonpu/Stock"
+             and run.get("head_sha") == row["sourceSha"]
+             and run.get("path", "").split("@")[0] == ".github/workflows/run-us.yml"
+             and run.get("event") == "workflow_dispatch"
+             and run.get("head_branch") == "main"
+             and run.get("run_attempt") == 1
+             and run.get("actor", {}).get("login") == "chaonpu"
+             and run.get("status") == "completed" and run.get("conclusion") == "failure"
+             and job.get("status") == "completed" and job.get("conclusion") == "failure",
+             "cloud_noeffect_original_run_unverified")
+        steps = job.get("steps")
+        need(isinstance(steps, list) and len(steps) >= 12
+             and all(isinstance(x, dict) for x in steps)
+             and len({x.get("name") for x in steps}) == len(steps),
+             "cloud_noeffect_steps_invalid")
+        phase = {x["name"]: x.get("conclusion") for x in steps}
+        strategy = "Run US strategy with retry"
+        need(phase.get(strategy) == "failure"
+             and sum(x.get("conclusion") == "failure" for x in steps) == 1,
+             "cloud_strategy_noeffect_phase_unverified")
+        for name in (
+            "Validate optional Runner task identity",
+            "Verify authoritative database bytes before business changes",
+            "Admit exact RUNNER task and Stock run binding before coordinated business",
+            "Check coordinated settled inputs are still current",
+            "Validate cloud catalog",
+        ):
+            need(phase.get(name) == "success", "cloud_noeffect_prerequisite_unverified")
+        for name in (
+            "Reconcile verified US ledger projection",
+            "Verify approved mobile HTML full report",
+            "Verify private snapshot contract",
+            "Publish verified snapshot and ledger to private database",
+            "Synchronize coordinated inputs to the confirmed settled ledger",
+            "Save successful strategy state",
+            "Verify and attest published ledger receipt",
+            "Send US mail only after verified ledger publication",
+            "Seal postrun-verified US code and rule fingerprint",
+        ):
+            need(phase.get(name) == "skipped", "cloud_noeffect_publication_not_skipped")
+        failure_index = next(i for i, x in enumerate(steps) if x["name"] == strategy)
+        cleanup_only = {
+            "Show generated result summary", "Save failure-safe caches",
+            "Post Checkout theoretical-holdings repository",
+            "Post Checkout repository", "Post Restore isolated cloud pip downloads",
+            "Complete job",
+        }
+        need(all(x.get("conclusion") == "skipped"
+                 or (x.get("name") in cleanup_only and x.get("conclusion") == "success")
+                 for x in steps[failure_index + 1:]),
+             "cloud_noeffect_postfailure_work_unverified")
+        next_state = deepcopy(state)
+        next_state["tasks"] = [x for x in state["tasks"] if x.get("id") != key]
+        next_state.setdefault("retiredNoEffectFailures", []).append(deepcopy(row))
+        validate(cfg, next_state)
+        self.requester(self.env["GH_TOKEN"], "PUT", PUBLIC + "/contents/" + REGISTRY, {
+            "branch": "main", "sha": blob,
+            "message": "Archive attested zero-effect failed US calculation for one retry",
+            "content": base64.b64encode(
+                (json.dumps(next_state, indent=2) + "\n").encode()
+            ).decode(),
+        })
+        c, saved, _ = self.load()
+        need(c == cfg and saved == next_state, "cloud_noeffect_archive_unconfirmed")
+        return {"status": "cloud_noeffect_recovery_attested", "taskId": key,
+                "originalRunId": row["runId"], "businessVerified": False,
+                "archived": True, "dispatches": 0}
+
     def retire_prebusiness_hold(self, task, day):
         """One strictly attested pre-strategy failure may be re-dispatched.
 
@@ -432,6 +550,14 @@ class ProductionPorts(ReadOnlyPorts):
         need(len(old) == 1, "prebusiness_original_task_missing")
         row = old[0]
         if row.get("route") == "cloud" and row.get("status") in ("reserved", "hold"):
+            if row.get("task") == "stock_us" and row.get("status") == "hold":
+                try:
+                    return self.retire_failed_cloud_us_no_effect(cfg, state, blob, row)
+                except RegistryGuard as exc:
+                    # Only a proven NON-strategy failure may fall through to
+                    # the existing prebusiness admission recovery contract.
+                    if str(exc) != "cloud_strategy_noeffect_phase_unverified":
+                        raise
             return self.retire_failed_cloud_admission(cfg, state, blob, row)
         if row.get("status") == "reserved":
             raise RegistryGuard("prebusiness_recovery_scope_invalid")
