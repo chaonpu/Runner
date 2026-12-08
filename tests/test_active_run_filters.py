@@ -115,7 +115,7 @@ class ExactStatusRunProbeTests(unittest.TestCase):
 class AndroidOrphanRunProbeTests(unittest.TestCase):
     repo = "anwpustudent-lab/Test"
     workflow = "android-cloud-verified.yml"
-    run = {
+    orphan = {
         "id": 47899684783, "workflow_id": 387749996, "run_number": 106,
         "head_sha": "1c1f2dad79390859291660af2b41e02a47605ca5",
         "head_branch": "main", "path": ".github/workflows/android-cloud-verified.yml",
@@ -127,8 +127,8 @@ class AndroidOrphanRunProbeTests(unittest.TestCase):
     def query(self, *, row=None, details=None, jobs=None, count=1,
               other_status=None, repo=None, workflow=None, event=None):
         paths = []
-        row = self.run.copy() if row is None else row
-        details = [self.run.copy(), self.run.copy()] if details is None else list(details)
+        row = self.orphan.copy() if row is None else row
+        details = [self.orphan.copy(), self.orphan.copy()] if details is None else list(details)
         jobs = {"total_count": 0, "jobs": []} if jobs is None else jobs
         run_path = "/repos/" + self.repo + "/actions/runs/47899684783"
 
@@ -179,22 +179,22 @@ class AndroidOrphanRunProbeTests(unittest.TestCase):
                     self.assertEqual(result["status"], "active")
 
     def test_different_run_identity_and_missing_fields_block(self):
-        for key, value in self.run.items():
+        for key, value in self.orphan.items():
             with self.subTest(key=key):
-                row = self.run.copy()
+                row = self.orphan.copy()
                 row.pop(key)
                 result, _ = self.query(row=row)
                 self.assertNotEqual(result["status"], "no_active_run")
                 if key != "status":
-                    row = dict(self.run, **{key: "different"})
+                    row = dict(self.orphan, **{key: "different"})
                     result, _ = self.query(row=row)
                     self.assertNotEqual(result["status"], "no_active_run")
 
     def test_detail_change_or_rerun_blocks(self):
-        for detail in (dict(self.run, run_attempt=2),
-                       dict(self.run, status="in_progress"),
-                       dict(self.run, updated_at="2026-12-08T01:00:00Z")):
-            for details in ([detail], [self.run.copy(), detail]):
+        for detail in (dict(self.orphan, run_attempt=2),
+                       dict(self.orphan, status="in_progress"),
+                       dict(self.orphan, updated_at="2026-12-08T01:00:00Z")):
+            for details in ([detail], [self.orphan.copy(), detail]):
                 with self.subTest(detail=detail):
                     result, _ = self.query(details=details)
                     self.assertEqual(result["status"], "active")
@@ -210,7 +210,7 @@ class AndroidOrphanRunProbeTests(unittest.TestCase):
 
     def test_unreadable_metadata_fails_closed(self):
         for kw in ({"details": [TimeoutError()]}, {"jobs": TimeoutError()},
-                   {"details": [self.run.copy(), TimeoutError()]}):
+                   {"details": [self.orphan.copy(), TimeoutError()]}):
             with self.subTest(kw=kw):
                 result, _ = self.query(**kw)
                 self.assertEqual(result["status"], "unknown")
