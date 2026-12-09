@@ -528,6 +528,77 @@ class RecoveryTests(unittest.TestCase):
             self.retire_us_noeffect(target)
         target.requester.assert_not_called()
 
+    def us_snapshot_noeffect_fixture(self):
+        cfg, target, memory, failure, proof = self.us_noeffect_fixture()
+        phases = {
+            "Run US strategy with retry": "success",
+            "Verify approved mobile HTML full report": "success",
+            "Verify private snapshot contract": "failure",
+            "Save failure-safe caches": "skipped",
+        }
+        for step in failure["jobs"][0]["steps"]:
+            if step["name"] in phases:
+                step["conclusion"] = phases[step["name"]]
+        return cfg, target, memory, failure, proof
+
+    def test_cloud_us_failed_snapshot_contract_before_publication_archived_once(self):
+        cfg, target, memory, _, _ = self.us_snapshot_noeffect_fixture()
+        recovered = self.retire_us_noeffect(target)
+        self.assertEqual(recovered["status"], "cloud_noeffect_recovery_attested")
+        self.assertEqual(recovered["originalRunId"], RUN)
+        self.assertEqual(recovered["dispatches"], 0)
+        self.assertEqual(memory[0]["tasks"], [])
+        self.assertEqual(memory[0]["retiredNoEffectFailures"][0]["runId"], RUN)
+        validate(cfg, memory[0])
+        target.requester.assert_called_once()
+        old = deepcopy(memory[0]["retiredNoEffectFailures"][0])
+        memory[0]["tasks"].append(dict(old, runId=RUN + 1, coordinatorRunId=OWNER + 1))
+        target.requester.reset_mock()
+        with self.assertRaisesRegex(RegistryGuard, "once_per_session"):
+            self.retire_us_noeffect(target)
+        target.requester.assert_not_called()
+
+    def test_cloud_us_snapshot_recovery_rejects_unverified_phases(self):
+        for name, status in (
+            ("Run US strategy with retry", "skipped"),
+            ("Verify approved mobile HTML full report", "skipped"),
+            ("Verify private snapshot contract", "success"),
+            ("Reconcile verified US ledger projection", "success"),
+            ("Publish verified snapshot and ledger to private database", "success"),
+            ("Synchronize coordinated inputs to the confirmed settled ledger", "success"),
+            ("Save successful strategy state", "success"),
+            ("Verify and attest published ledger receipt", "success"),
+            ("Send US mail only after verified ledger publication", "success"),
+            ("Seal postrun-verified US code and rule fingerprint", "success"),
+        ):
+            with self.subTest(name=name):
+                _, target, memory, failure, _ = self.us_snapshot_noeffect_fixture()
+                next(x for x in failure["jobs"][0]["steps"]
+                     if x["name"] == name)["conclusion"] = status
+                with self.assertRaises(RegistryGuard):
+                    self.retire_us_noeffect(target)
+                target.requester.assert_not_called()
+                self.assertEqual(memory[0]["tasks"][0]["status"], "hold")
+
+    def test_cloud_us_snapshot_recovery_rejects_reordered_or_unknown_effect(self):
+        for variant in ("reordered_publication", "unknown_postwork", "missing_mail"):
+            with self.subTest(variant=variant):
+                _, target, memory, failure, _ = self.us_snapshot_noeffect_fixture()
+                steps = failure["jobs"][0]["steps"]
+                if variant == "reordered_publication":
+                    idx = next(i for i, x in enumerate(steps)
+                               if x["name"] == "Publish verified snapshot and ledger to private database")
+                    steps.insert(0, steps.pop(idx))
+                elif variant == "unknown_postwork":
+                    steps.insert(-1, {"name": "Unknown mutation", "conclusion": "success"})
+                else:
+                    steps[:] = [x for x in steps
+                                if x["name"] != "Send US mail only after verified ledger publication"]
+                with self.assertRaises(RegistryGuard):
+                    self.retire_us_noeffect(target)
+                target.requester.assert_not_called()
+                self.assertEqual(memory[0]["tasks"][0]["status"], "hold")
+
     def test_cloud_us_noeffect_requires_every_publication_step_skipped(self):
         for name in (
             "Publish verified snapshot and ledger to private database",

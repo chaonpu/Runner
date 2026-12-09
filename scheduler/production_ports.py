@@ -418,12 +418,13 @@ class ProductionPorts(ReadOnlyPorts):
                 "archived": True, "dispatches": 0}
 
     def retire_failed_cloud_us_no_effect(self, cfg, state, blob, row):
-        """Archive one proven FAILED computation with no ledger/email effect.
+        """Archive one proven failed computation or snapshot contract with no effect.
 
-        This is not a generic post-business retry. It is restricted to the
-        exact original coordinated US formal run with a failed strategy step
-        and independently observed SKIPPED publication/receipt/mail steps.
-        All other outcomes, unknown metadata, or a second retry fail closed.
+        Restrict recovery to the exact original coordinated US formal run:
+        either the strategy failed, or strategy and HTML verification succeeded
+        and the read-only snapshot contract failed before publication.
+        All publication/receipt/mail steps must be independently SKIPPED.
+        Unknown metadata, other failures, or a second retry fail closed.
         """
         key = row["id"]
         need(row.get("task") == "stock_us" and row.get("route") == "cloud"
@@ -482,9 +483,19 @@ class ProductionPorts(ReadOnlyPorts):
              "cloud_noeffect_steps_invalid")
         phase = {x["name"]: x.get("conclusion") for x in steps}
         strategy = "Run US strategy with retry"
-        need(phase.get(strategy) == "failure"
+        html_report = "Verify approved mobile HTML full report"
+        snapshot_contract = "Verify private snapshot contract"
+        strategy_failed = phase.get(strategy) == "failure"
+        snapshot_failed = (
+            phase.get(strategy) == "success"
+            and phase.get("Show generated result summary") == "success"
+            and phase.get(html_report) == "success"
+            and phase.get(snapshot_contract) == "failure"
+        )
+        need((strategy_failed or snapshot_failed)
              and sum(x.get("conclusion") == "failure" for x in steps) == 1,
              "cloud_strategy_noeffect_phase_unverified")
+        failed_step = strategy if strategy_failed else snapshot_contract
         need(len(steps) >= 12, "cloud_noeffect_steps_invalid")
         for name in (
             "Validate optional Runner task identity",
@@ -494,10 +505,17 @@ class ProductionPorts(ReadOnlyPorts):
             "Validate cloud catalog",
         ):
             need(phase.get(name) == "success", "cloud_noeffect_prerequisite_unverified")
+        if strategy_failed:
+            for name in (html_report, snapshot_contract):
+                need(phase.get(name) == "skipped",
+                     "cloud_noeffect_publication_not_skipped")
+        else:
+            order = [x["name"] for x in steps]
+            need(order.index(strategy) < order.index("Show generated result summary")
+                 < order.index(html_report) < order.index(snapshot_contract),
+                 "cloud_noeffect_snapshot_phase_order_unverified")
         for name in (
             "Reconcile verified US ledger projection",
-            "Verify approved mobile HTML full report",
-            "Verify private snapshot contract",
             "Publish verified snapshot and ledger to private database",
             "Synchronize coordinated inputs to the confirmed settled ledger",
             "Save successful strategy state",
@@ -506,13 +524,26 @@ class ProductionPorts(ReadOnlyPorts):
             "Seal postrun-verified US code and rule fingerprint",
         ):
             need(phase.get(name) == "skipped", "cloud_noeffect_publication_not_skipped")
-        failure_index = next(i for i, x in enumerate(steps) if x["name"] == strategy)
+        failure_index = next(i for i, x in enumerate(steps) if x["name"] == failed_step)
         cleanup_only = {
             "Show generated result summary", "Save failure-safe caches",
             "Post Checkout theoretical-holdings repository",
             "Post Checkout repository", "Post Restore isolated cloud pip downloads",
             "Complete job",
         }
+        if snapshot_failed:
+            # Every effect must occur after the failing validation, never before.
+            order = [x["name"] for x in steps]
+            for name in (
+                "Publish verified snapshot and ledger to private database",
+                "Synchronize coordinated inputs to the confirmed settled ledger",
+                "Save successful strategy state",
+                "Verify and attest published ledger receipt",
+                "Send US mail only after verified ledger publication",
+                "Seal postrun-verified US code and rule fingerprint",
+            ):
+                need(order.index(name) > failure_index,
+                     "cloud_noeffect_snapshot_phase_order_unverified")
         need(all(x.get("conclusion") == "skipped"
                  or (x.get("name") in cleanup_only and x.get("conclusion") == "success")
                  for x in steps[failure_index + 1:]),
@@ -523,7 +554,7 @@ class ProductionPorts(ReadOnlyPorts):
         validate(cfg, next_state)
         self.requester(self.env["GH_TOKEN"], "PUT", PUBLIC + "/contents/" + REGISTRY, {
             "branch": "main", "sha": blob,
-            "message": "Archive attested zero-effect failed US calculation for one retry",
+            "message": "Archive attested zero-effect failed US calculation or snapshot check for one retry",
             "content": base64.b64encode(
                 (json.dumps(next_state, indent=2) + "\n").encode()
             ).decode(),
@@ -535,11 +566,11 @@ class ProductionPorts(ReadOnlyPorts):
                 "archived": True, "dispatches": 0}
 
     def retire_prebusiness_hold(self, task, day):
-        """One strictly attested pre-strategy failure may be re-dispatched.
+        """One strictly attested failure with no business effect may be re-dispatched.
 
-        The old coordinator/run/SHA row remains immutable in the public
-        registry's append-only retiredPrebusinessFailures audit field. No
-        uncertain run, unknown job, or post-calculation failure qualifies.
+        Original coordinator/run/SHA provenance remains in the appropriate
+        retired audit field. Only explicitly proven pre-business failures or
+        the narrow US zero-effect failure contract qualify.
         """
         context(self.env)
         key = task + ":" + day
