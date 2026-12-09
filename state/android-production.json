@@ -2499,9 +2499,11 @@
     "f4fb1a64f9f17a57830de254dead1235a22899d2": {
       "createdAt": "2026-12-09T01:39:47.638905+00:00",
       "liveSmoke": false,
-      "phase": "reserved",
+      "phase": "test_started",
       "route": "hosted",
-      "sourceSha": "f4fb1a64f9f17a57830de254dead1235a22899d2"
+      "sourceSha": "f4fb1a64f9f17a57830de254dead1235a22899d2",
+      "testRunId": 48206727460,
+      "updatedAt": "2026-12-09T01:39:50.938780+00:00"
     },
     "f7c30377b675f85d2f251f6e5d8047bc016b19b2": {
       "createdAt": "2026-11-30T13:04:02.591968+00:00",
