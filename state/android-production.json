@@ -1851,13 +1851,13 @@
     "bbc8dbd19d5f50367f1567ee62a88e9c3953c072": {
       "createdAt": "2026-12-09T05:58:50.361024+00:00",
       "liveSmoke": false,
-      "phase": "signer_started",
+      "phase": "signed_verified",
       "route": "hosted",
       "signingRoute": "cloud",
       "signingRunId": 48242138605,
       "sourceSha": "bbc8dbd19d5f50367f1567ee62a88e9c3953c072",
       "testRunId": 48240118527,
-      "updatedAt": "2026-12-09T06:14:14.483295+00:00"
+      "updatedAt": "2026-12-09T06:15:17.778238+00:00"
     },
     "bbdd7db8821c07b6a6159615aa1eab70c4746500": {
       "createdAt": "2026-10-28T02:22:50.190710+00:00",
