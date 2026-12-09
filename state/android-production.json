@@ -1851,11 +1851,11 @@
     "bbc8dbd19d5f50367f1567ee62a88e9c3953c072": {
       "createdAt": "2026-12-09T05:58:50.361024+00:00",
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "test_verified",
       "route": "hosted",
       "sourceSha": "bbc8dbd19d5f50367f1567ee62a88e9c3953c072",
       "testRunId": 48240118527,
-      "updatedAt": "2026-12-09T05:58:53.638279+00:00"
+      "updatedAt": "2026-12-09T06:14:04.281288+00:00"
     },
     "bbdd7db8821c07b6a6159615aa1eab70c4746500": {
       "createdAt": "2026-10-28T02:22:50.190710+00:00",
