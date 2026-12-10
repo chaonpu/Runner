@@ -1244,10 +1244,11 @@
       "publicationMode": "formal",
       "repo": "chaonpu/Stock",
       "route": "cloud",
+      "runId": 48676400761,
       "sourceSha": "f2841f52622780ac1f0d360067459fca3def51ad",
-      "status": "reserved",
+      "status": "dispatched",
       "task": "stock_us",
-      "updatedAt": "2026-12-10T23:51:37.542305+00:00",
+      "updatedAt": "2026-12-10T23:51:55.934005+00:00",
       "workflow": "run-us.yml"
     }
   ]
