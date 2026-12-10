@@ -549,6 +549,12 @@
     },
     "352ff5204a919376c279d25f6a9ed68525dc4128": {
       "createdAt": "2026-12-10T05:55:52.971805+00:00",
+      "lastFailure": {
+        "code": "android_tests_or_lint_failed_manual_review",
+        "recordedAt": "2026-12-10T06:00:01.487524+00:00",
+        "runId": 48483300341,
+        "stage": "test"
+      },
       "liveSmoke": false,
       "phase": "test_started",
       "route": "hosted",
