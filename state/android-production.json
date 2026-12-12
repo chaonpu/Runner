@@ -2734,9 +2734,11 @@
     "fab48322703411bacab08580ed3bbd2f89cd6a1a": {
       "createdAt": "2026-12-12T04:10:06.662864+00:00",
       "liveSmoke": false,
-      "phase": "reserved",
+      "phase": "test_started",
       "route": "hosted",
-      "sourceSha": "fab48322703411bacab08580ed3bbd2f89cd6a1a"
+      "sourceSha": "fab48322703411bacab08580ed3bbd2f89cd6a1a",
+      "testRunId": 48929191218,
+      "updatedAt": "2026-12-12T04:10:09.704320+00:00"
     },
     "fc23a50b988f9df93c668d425822634d205b3d0b": {
       "createdAt": "2026-11-24T10:07:54.698496+00:00",
