@@ -4279,7 +4279,7 @@
       "signingRunId": 48935225683,
       "updateLog": "v4.0.6\n\u4fee\u590d\u82f9\u679c\uff08\u6697\u76d8\uff09\u7b49\u65b0\u6d6a\u6570\u5b57\u8d44\u4ea7\u56fe\u8868\u72b6\u6001\u80f6\u56ca\u8bef\u62a5\u5f85\u6838\u9a8c\uff0c\u5b8c\u5584\u8de8\u65e5\u9996\u5206\u949f\u663e\u793a\u548c\u5386\u53f2\u7f13\u5b58\u3002\u4f18\u5316\u81ea\u9009\u53ef\u89c1\u884c\u60c5\u4f18\u5148\u5237\u65b0\u3001\u5f31\u7f51\u8d85\u65f6\u5904\u7406\u53ca\u65e5K\u8865\u68c0\uff0c\u5206\u5e02\u573a\u540c\u6b65\u6301\u4ed3\u4e0e\u6536\u76ca\u8d26\u672c\u3002",
       "forceUpdate": false,
-      "phase": "dispatch_reserved",
+      "phase": "publishing",
       "publishRequest": {
         "sourceUrl": "https://github.com/chaonpu/Runner/releases/download/staged-apk-v4.0.6-signrun-48935225683/ziwuxilv-verified-v4.0.6.zip",
         "artifactSha256": "ca89fa2ad5b99f87129b31cffa0e4fc27de11e189c8e52bbfa244093d13ed356",
@@ -4290,7 +4290,8 @@
         "signingCertificateSha256": "bef3f5cbb2989734f20740eddaac3e105dfecb6c63ea9275e178eedd892ec105",
         "updateLog": "v4.0.6\n\u4fee\u590d\u82f9\u679c\uff08\u6697\u76d8\uff09\u7b49\u65b0\u6d6a\u6570\u5b57\u8d44\u4ea7\u56fe\u8868\u72b6\u6001\u80f6\u56ca\u8bef\u62a5\u5f85\u6838\u9a8c\uff0c\u5b8c\u5584\u8de8\u65e5\u9996\u5206\u949f\u663e\u793a\u548c\u5386\u53f2\u7f13\u5b58\u3002\u4f18\u5316\u81ea\u9009\u53ef\u89c1\u884c\u60c5\u4f18\u5148\u5237\u65b0\u3001\u5f31\u7f51\u8d85\u65f6\u5904\u7406\u53ca\u65e5K\u8865\u68c0\uff0c\u5206\u5e02\u573a\u540c\u6b65\u6301\u4ed3\u4e0e\u6536\u76ca\u8d26\u672c\u3002",
         "forceUpdate": false
-      }
+      },
+      "publicRunId": 48935599105
     }
   }
 }
