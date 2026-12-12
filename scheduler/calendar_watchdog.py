@@ -120,7 +120,7 @@ def forward_gaps(cal, today, days=30):
             missing.append(name)
         elif name in record['unknownDates']:
             groups = record.get('specialSessions', {}).get(name, {})
-            if set(groups) == {'EQUITY_INDEX', 'METALS_ENERGY'}:
+            if set(groups) == {'EQUITY_INDEX', 'METALS_ENERGY'} and all(groups.values()):
                 resolved.append(name)
             else:
                 partial.append(name)
@@ -182,17 +182,12 @@ def assess(snapshot, health, runs, now):
         if overdue:
             stale.append(key)
         scan = forward_gaps(cal, now.date())
-        future_unknown = sorted(day for r in cal['years'].values() for day in r['unknownDates']
-                                if day > now.date().isoformat() and day not in r.get('specialSessions', {}))
-        if remaining >= 0 and remaining < 3660:
-            future_unknown.append((now.date()+timedelta(days=remaining+1)).isoformat())
-            future_unknown.sort()
-        elif remaining < 0:
-            future_unknown.insert(0, (now.date()+timedelta(days=1)).isoformat())
-        next_unknown = future_unknown[0] if future_unknown else None
+        next_unknown = min((day for r in cal['years'].values() for day in r['unknownDates']
+                            if day > now.date().isoformat() and day not in r.get('specialSessions', {})), default=None)
+        first_uncovered = (now.date()+timedelta(days=max(0, remaining)+1)).isoformat()
+        next_unknown = min(first_uncovered, next_unknown) if next_unknown else first_uncovered
         continuous = max(0, remaining)
-        if next_unknown:
-            continuous = min(continuous, max(0, (date.fromisoformat(next_unknown) - now.date()).days - 1))
+        continuous = min(continuous, max(0, (date.fromisoformat(next_unknown) - now.date()).days - 1))
         success_age = age_hours(record.get('lastSourceSuccessAt'), now)
         calendars.append({'calendarId': key, 'checkOverdue': overdue, 'limitHours': limit,
                           'checkAgeHours': None if age is None else round(max(0, age), 2),
@@ -316,14 +311,17 @@ def emit(report):
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as stream:
             stream.write('### 交易日历独立监测\n\n状态：' + report['status'] + '；补检：' + report['recoveryDecision'] + '\n\n')
-            stream.write('| 日历 | 检查超期 | 来源状态 | 发布覆盖剩余天数 | 连续已知天数 | 连续失败 | 数据补检 |\n|---|---|---|---|---|---|---|\n')
+            stream.write('| 日历 | 检查超期 | 来源状态 | 覆盖剩余天数 | 连续已知天数 | 连续失败 | 数据补检 | 未来30天首个缺口 |\n|---|---|---|---|---|---|---|---|\n')
             for c in report['calendars']:
+                scan = c['next30Days']
+                gap = min(scan['missingAnnualDates'] + scan['unresolvedDates'], default='—')
                 stream.write('| ' + c['calendarId'] + ' | ' + ('是' if c['checkOverdue'] else '否') + ' | '
                              + c['sourceStatus'] + ' | ' + str(c['coverageDaysRemaining']) + ' | '
                              + str(c['continuousKnownDays']) + ' | ' + str(c['sourceFailureStreak']) + ' | '
-                             + (c['dataRecoveryReason'] or '-') + ' |\n')
-                if c['next30Days']['verifiedCmeGroupDates']:
-                    stream.write('| CME 农产品 | — | 股指及金属能源已核验，谷物油籽时段另待确认 | — | — | — | — |\\n')
+                             + (c['dataRecoveryReason'] or '-') + ' | ' + gap + ' |\n')
+                if scan['verifiedCmeGroupDates']:
+                    stream.write('| CME 谷物油籽 | — | 仅股指、金属能源已核验 | — | — | — | — | '
+                                 + ', '.join(scan['verifiedCmeGroupDates']) + ' |\n')
             if report.get('recoveryRunId'):
                 stream.write('\n补检运行：https://github.com/' + REPO + '/actions/runs/' + str(report['recoveryRunId']) + '\n')
 

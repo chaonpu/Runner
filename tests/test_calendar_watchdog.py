@@ -135,13 +135,24 @@ class WatchdogTests(unittest.TestCase):
         return watch.assess(self.snapshot, self.health, self.runs, self.now)
 
     def test_calendar_rollover_separates_product_exceptions_and_absent_years(self):
+        windows=[{'startMinute':0,'endMinute':1440,'tone':'CLOSED'}]
         cal={'years':{'2026':{'unknownDates':['2026-12-24','2026-12-25'],
-             'specialSessions':{'2026-12-24':{'EQUITY_INDEX':[], 'METALS_ENERGY':[]}}}}}
+             'specialSessions':{'2026-12-24':{'EQUITY_INDEX':windows, 'METALS_ENERGY':windows}}}}}
         scan=watch.forward_gaps(cal,self.now.replace(month=12,day=12).date())
         self.assertEqual(['2026-12-24'],scan['verifiedCmeGroupDates'])
         self.assertEqual(['2026-12-25'],scan['unresolvedDates'])
         self.assertEqual('2027-01-01',scan['missingAnnualDates'][0])
         self.assertEqual('2027-01-11',scan['missingAnnualDates'][-1])
+
+    def test_imminent_partial_session_gets_bounded_recheck_only_if_still_unknown(self):
+        today=self.now.date()
+        gap=(today+timedelta(days=14)).isoformat()
+        cal={'years':{'2026':{'unknownDates':[gap]}}}
+        record={'adapter':'euronext-paris','lastAttemptAt':self.now.isoformat()}
+        self.assertIsNone(watch.recovery_reason(cal,record,self.now+timedelta(hours=5)))
+        self.assertEqual('special_session_recheck_due',watch.recovery_reason(cal,record,self.now+timedelta(hours=6)))
+        cal['years']['2026']['unknownDates']=[]
+        self.assertIsNone(watch.recovery_reason(cal,record,self.now+timedelta(hours=6)))
 
     def test_current_checks_keep_missing_year_attention_without_unnecessary_recovery(self):
         report = self.assess()
