@@ -1312,13 +1312,13 @@
     "7877214e9489659a2e76df818db1089c2351dd26": {
       "createdAt": "2026-12-12T04:16:27.412533+00:00",
       "liveSmoke": false,
-      "phase": "signer_started",
+      "phase": "signed_verified",
       "route": "hosted",
       "signingRoute": "cloud",
       "signingRunId": 48931471157,
       "sourceSha": "7877214e9489659a2e76df818db1089c2351dd26",
       "testRunId": 48929797352,
-      "updatedAt": "2026-12-12T04:34:31.856608+00:00"
+      "updatedAt": "2026-12-12T04:35:36.251873+00:00"
     },
     "78d1609c9908312d9fb4301e308142fd092b33bb": {
       "createdAt": "2026-11-27T20:43:05.197477+00:00",
