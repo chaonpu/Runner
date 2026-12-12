@@ -1603,11 +1603,11 @@
     "9ae0cd60505fbcd3efb1f5f718a75e8671ff7b91": {
       "createdAt": "2026-12-12T01:58:03.046850+00:00",
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "test_verified",
       "route": "hosted",
       "sourceSha": "9ae0cd60505fbcd3efb1f5f718a75e8671ff7b91",
       "testRunId": 48916206425,
-      "updatedAt": "2026-12-12T01:58:06.220771+00:00"
+      "updatedAt": "2026-12-12T02:17:49.749754+00:00"
     },
     "9c3d4908a2878f204718c554623974406b86b174": {
       "createdAt": "2026-11-27T13:16:21.331033+00:00",
