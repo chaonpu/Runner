@@ -109,6 +109,29 @@ def coverage_horizon(cal, today, *, rolling=False):
     return (date(year, 12, 31) - today).days
 
 
+def forward_gaps(cal, today, days=30):
+    """Use the validated CME group windows only for their six named products."""
+    missing, partial, resolved = [], [], []
+    for offset in range(1, days+1):
+        day = today + timedelta(days=offset)
+        name = day.isoformat()
+        record = cal['years'].get(str(day.year))
+        if not record:
+            missing.append(name)
+        elif name in record['unknownDates']:
+            groups = record.get('specialSessions', {}).get(name, {})
+            if set(groups) == {'EQUITY_INDEX', 'METALS_ENERGY'}:
+                resolved.append(name)
+            else:
+                partial.append(name)
+    return {'missingAnnualDates': missing, 'unresolvedDates': partial,
+            'verifiedCmeGroupDates': resolved, 'windowDays': days}
+
+
+def near_special(cal, today):
+    return bool(forward_gaps(cal, today)['unresolvedDates'])
+
+
 def recovery_reason(cal, record, now):
     """Bounded extra source check even after a green scheduled workflow.
     At least six hours since the last attempt; dispatch has a 24h cooldown.
@@ -121,6 +144,8 @@ def recovery_reason(cal, record, now):
     remaining = coverage_horizon(cal, now.date(), rolling=record.get('adapter') == 'a50-cfd-reference')
     if remaining <= 15:
         return 'coverage_renewal_due'
+    if record.get('adapter') in ('cme-globex-affected-days','xetra-annual','euronext-paris','ice-brent-pdf') and forward_gaps(cal, now.date(), 15)['unresolvedDates']:
+        return 'special_session_recheck_due'
     success_age = age_hours(record.get('lastSourceSuccessAt'), now)
     if record.get('recoverableSourceFailure') and (success_age is None or success_age >= 24):
         return 'source_recovery_due'
@@ -147,7 +172,7 @@ def assess(snapshot, health, runs, now):
         rolling=record.get('adapter')=='a50-cfd-reference'
         remaining = coverage_horizon(cal, now.date(), rolling=rolling)
         daily = record.get('adapter') == 'sgx-cash-source-monitor' or automatic and (
-            rolling or remaining <= 30 or now.month >= 10 and missing or record.get('recoverableSourceFailure', False))
+            rolling or remaining <= 30 or near_special(cal, now.date()) or now.month >= 10 and missing or record.get('recoverableSourceFailure', False))
         reason = recovery_reason(cal, record, now)
         if reason:
             recovery[key] = reason
@@ -156,8 +181,14 @@ def assess(snapshot, health, runs, now):
         overdue = age is None or age > limit
         if overdue:
             stale.append(key)
+        scan = forward_gaps(cal, now.date())
         future_unknown = sorted(day for r in cal['years'].values() for day in r['unknownDates']
-                                if day > now.date().isoformat())
+                                if day > now.date().isoformat() and day not in r.get('specialSessions', {}))
+        if remaining >= 0 and remaining < 3660:
+            future_unknown.append((now.date()+timedelta(days=remaining+1)).isoformat())
+            future_unknown.sort()
+        elif remaining < 0:
+            future_unknown.insert(0, (now.date()+timedelta(days=1)).isoformat())
         next_unknown = future_unknown[0] if future_unknown else None
         continuous = max(0, remaining)
         if next_unknown:
@@ -169,10 +200,11 @@ def assess(snapshot, health, runs, now):
                           'adapter': record.get('adapter', 'unknown'),
                           'lastSourceSuccessAt': record.get('lastSourceSuccessAt'),
                           'lastVerifiedAt': record.get('lastVerifiedAt'),
-                          'knownUnknownSessions': sum(day>=now.date().isoformat() for r in cal['years'].values() for day in r['unknownDates']),
+                          'knownUnknownSessions': sum(day>=now.date().isoformat() and day not in r.get('specialSessions',{}) for r in cal['years'].values() for day in r['unknownDates']),
                           'coverageDaysRemaining': remaining,
                           'continuousKnownDays': continuous,
                           'nextUnknownDate': next_unknown,
+                          'next30Days': scan,
                           'sourceSuccessAgeHours': None if success_age is None else round(max(0, success_age), 2),
                           'sourceFailureStreak': record.get('sourceFailureStreak', 0),
                           'sourceRecoveryPending': bool(record.get('recoverableSourceFailure')),
@@ -290,6 +322,8 @@ def emit(report):
                              + c['sourceStatus'] + ' | ' + str(c['coverageDaysRemaining']) + ' | '
                              + str(c['continuousKnownDays']) + ' | ' + str(c['sourceFailureStreak']) + ' | '
                              + (c['dataRecoveryReason'] or '-') + ' |\n')
+                if c['next30Days']['verifiedCmeGroupDates']:
+                    stream.write('| CME 农产品 | — | 股指及金属能源已核验，谷物油籽时段另待确认 | — | — | — | — |\\n')
             if report.get('recoveryRunId'):
                 stream.write('\n补检运行：https://github.com/' + REPO + '/actions/runs/' + str(report['recoveryRunId']) + '\n')
 
