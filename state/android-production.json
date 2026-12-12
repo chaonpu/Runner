@@ -2299,11 +2299,12 @@
     "d98c6469ccf1e6a28e1881d18e7874ed9fb4f26b": {
       "createdAt": "2026-12-12T02:29:04.112617+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "d98c6469ccf1e6a28e1881d18e7874ed9fb4f26b",
       "testRunId": 48919441527,
-      "updatedAt": "2026-12-12T02:48:20.142234+00:00"
+      "updatedAt": "2026-12-12T02:48:27.804850+00:00"
     },
     "d9bc02d3652fe5c69bffc420888090814e50b497": {
       "createdAt": "2026-10-21T15:30:54.396375+00:00",
