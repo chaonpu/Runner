@@ -992,11 +992,11 @@
     "55058757bdecc152f8665599c637e89ee9e9be84": {
       "createdAt": "2026-12-13T18:02:58.630378+00:00",
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "test_verified",
       "route": "hosted",
       "sourceSha": "55058757bdecc152f8665599c637e89ee9e9be84",
       "testRunId": 49144296344,
-      "updatedAt": "2026-12-13T18:03:02.238242+00:00"
+      "updatedAt": "2026-12-13T18:20:45.522805+00:00"
     },
     "55925171eca8c7e6bd0608edfe46f95479dc6aef": {
       "createdAt": "2026-12-07T04:25:43.264043+00:00",
