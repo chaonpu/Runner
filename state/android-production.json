@@ -1716,11 +1716,11 @@
     "a1a310dbc5598a9bc029885c24451a836628a4ef": {
       "createdAt": "2026-12-13T18:54:15.501779+00:00",
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "test_verified",
       "route": "hosted",
       "sourceSha": "a1a310dbc5598a9bc029885c24451a836628a4ef",
       "testRunId": 49149741948,
-      "updatedAt": "2026-12-13T18:54:18.426153+00:00"
+      "updatedAt": "2026-12-13T19:09:58.640236+00:00"
     },
     "a2fed73cb5b8ac124aedf50549f9308b50276bcb": {
       "createdAt": "2026-10-17T13:53:53.873513+00:00",
