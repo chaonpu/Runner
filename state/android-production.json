@@ -737,13 +737,13 @@
     "3dd6c0c14a2f405184e53fef8689ae1b91913d65": {
       "createdAt": "2026-12-13T19:45:22.554212+00:00",
       "liveSmoke": false,
-      "phase": "signer_started",
+      "phase": "signed_verified",
       "route": "hosted",
       "signingRoute": "cloud",
       "signingRunId": 49157246855,
       "sourceSha": "3dd6c0c14a2f405184e53fef8689ae1b91913d65",
       "testRunId": 49155209433,
-      "updatedAt": "2026-12-13T20:04:45.132126+00:00"
+      "updatedAt": "2026-12-13T20:05:47.920541+00:00"
     },
     "3dd9e2cb9e9c880ef689800c18617547403255dc": {
       "createdAt": "2026-11-10T02:30:17.200264+00:00",
