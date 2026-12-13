@@ -992,13 +992,13 @@
     "55058757bdecc152f8665599c637e89ee9e9be84": {
       "createdAt": "2026-12-13T18:02:58.630378+00:00",
       "liveSmoke": false,
-      "phase": "signer_started",
+      "phase": "signed_verified",
       "route": "hosted",
       "signingRoute": "cloud",
       "signingRunId": 49146221726,
       "sourceSha": "55058757bdecc152f8665599c637e89ee9e9be84",
       "testRunId": 49144296344,
-      "updatedAt": "2026-12-13T18:20:56.283552+00:00"
+      "updatedAt": "2026-12-13T18:21:59.369948+00:00"
     },
     "55925171eca8c7e6bd0608edfe46f95479dc6aef": {
       "createdAt": "2026-12-07T04:25:43.264043+00:00",
