@@ -844,11 +844,12 @@
     "406365e667d91ce34658f5b0793cc80a4c75c4f4": {
       "createdAt": "2026-12-15T16:03:59.221521+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "406365e667d91ce34658f5b0793cc80a4c75c4f4",
       "testRunId": 49584226086,
-      "updatedAt": "2026-12-15T16:22:47.513966+00:00"
+      "updatedAt": "2026-12-15T16:22:55.620706+00:00"
     },
     "416241eeed065c793a0cb363645ccd45a10367fd": {
       "createdAt": "2026-11-05T17:00:47.566880+00:00",
