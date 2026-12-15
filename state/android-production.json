@@ -2936,11 +2936,12 @@
     "fe0164682491a300c246134baa0db8fc6e237145": {
       "createdAt": "2026-12-15T01:45:21.465630+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "fe0164682491a300c246134baa0db8fc6e237145",
       "testRunId": 49440969210,
-      "updatedAt": "2026-12-15T02:04:35.929044+00:00"
+      "updatedAt": "2026-12-15T02:04:42.679287+00:00"
     },
     "fefb9e69ba9f4069e0a651243b67fa29e6324d27": {
       "createdAt": "2026-10-17T20:53:52.760697+00:00",
