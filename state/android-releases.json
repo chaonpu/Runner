@@ -4792,7 +4792,7 @@
       "signingRunId": 49552075469,
       "updateLog": "v4.2.5\n\u4ece\u884c\u60c5\u6301\u4ed3\u8fdb\u5165\u76ef\u76d8\uff0cA \u80a1\u548c\u7f8e\u80a1\u9ed8\u8ba4\u6253\u5f00\u65e5 K\u300c\u6301\u4ed3\u300d\u6863\u4f4d\u3002\u4ece\u81ea\u9009\u8fdb\u5165\u76ef\u76d8\uff0c\u9ed8\u8ba4\u6253\u5f00\u65e5 K\u300c\u8fd12\u6708\u300d\u6863\u4f4d\u3002\n\u6301\u4ed3\u6863\u4f4d\u4ec5\u5728\u5e95\u90e8\u65e5\u671f\u8f74\u6807\u6ce8\u9009\u4e2d\u6807\u7684\u7684\u5165\u573a\u65e5\uff0c\u989c\u8272\u8ddf\u968f\u6807\u7684\u3002\u5207\u6362\u6807\u7684\u65f6\u540c\u6b65\u66f4\u65b0\uff0c\u518d\u6b21\u70b9\u9009\u53ef\u53d6\u6d88\u6807\u6ce8\u3002",
       "forceUpdate": false,
-      "phase": "publishing",
+      "phase": "published",
       "publishRequest": {
         "sourceUrl": "https://github.com/chaonpu/Runner/releases/download/staged-apk-v4.2.5-signrun-49552075469/ziwuxilv-verified-v4.2.5.zip",
         "artifactSha256": "fc6ac3c96f18aeae2ae776691a8a17eb75998d90ca8b313f437b3fda98000533",
