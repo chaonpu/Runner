@@ -1606,11 +1606,12 @@
     "93ac72d442e8941684f30b6df01ec530661a00b4": {
       "createdAt": "2026-12-15T07:29:50.108506+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "93ac72d442e8941684f30b6df01ec530661a00b4",
       "testRunId": 49488485178,
-      "updatedAt": "2026-12-15T07:48:05.220117+00:00"
+      "updatedAt": "2026-12-15T07:48:12.576406+00:00"
     },
     "9441c5f99e9e63e0b25c3137e95e5a5c0acdc6d5": {
       "createdAt": "2026-11-09T11:00:53.630992+00:00",
