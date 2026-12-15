@@ -4918,6 +4918,16 @@
         "tag": "staged-apk-v4.2.9-signrun-49609282406",
         "releaseId": 483662738
       }
+    },
+    "314": {
+      "sourceCommit": "c181f15d01d0848d0fcfebbad1fb7ca1dfbca77f",
+      "versionName": "4.3.0",
+      "versionCode": 314,
+      "testRunId": 49614707758,
+      "signingRunId": 49618824770,
+      "updateLog": "v4.3.0\n\u4f18\u5316\u6301\u4ed3\u548c\u81ea\u9009\u8fdb\u51fa\u76ef\u76d8\u9875\u65f6\u7684\u95ea\u767d\u95ee\u9898\u3002\u5148\u663e\u793a\u76ee\u6807\u9875\u9762\uff0c\u518d\u968f\u7cfb\u7edf\u65cb\u8f6c\uff0c\u4fdd\u7559\u6a2a\u5c4f\u952e\u76d8\u548c\u539f\u9875\u6eda\u52a8\u4f4d\u7f6e\u3002",
+      "forceUpdate": false,
+      "phase": "staging_reserved"
     }
   }
 }
