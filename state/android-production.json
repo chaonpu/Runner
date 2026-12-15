@@ -2936,11 +2936,11 @@
     "fac69aeb294852313f65410bfcd4c57c6cd4c9e5": {
       "createdAt": "2026-12-15T09:51:51.665672+00:00",
       "liveSmoke": false,
-      "phase": "test_started",
+      "phase": "test_verified",
       "route": "hosted",
       "sourceSha": "fac69aeb294852313f65410bfcd4c57c6cd4c9e5",
       "testRunId": 49512237808,
-      "updatedAt": "2026-12-15T09:51:54.995611+00:00"
+      "updatedAt": "2026-12-15T10:08:38.365314+00:00"
     },
     "fc23a50b988f9df93c668d425822634d205b3d0b": {
       "createdAt": "2026-11-24T10:07:54.698496+00:00",
