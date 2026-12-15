@@ -1328,10 +1328,11 @@
       "publicationMode": "formal",
       "repo": "chaonpu/Stock",
       "route": "cloud",
+      "runId": 49677940712,
       "sourceSha": "a5941743ee9b6f51309c89c45c6869cb59798689",
-      "status": "reserved",
+      "status": "dispatched",
       "task": "stock_us",
-      "updatedAt": "2026-12-15T23:51:43.056794+00:00",
+      "updatedAt": "2026-12-15T23:52:08.639852+00:00",
       "workflow": "run-us.yml"
     }
   ]
