@@ -4657,7 +4657,18 @@
       "signingRunId": 49477477705,
       "updateLog": "v4.2.0\n\u4fee\u590d AGLT \u66f4\u540d\u524d\u7684\u65e5K\u5386\u53f2\u65e0\u6cd5\u663e\u793a\u7684\u95ee\u9898\uff0c\u6838\u9a8c\u901a\u8fc7\u540e\u4fdd\u7559\u817e\u8baf\u63d0\u4f9b\u7684 CCXI \u5386\u53f2\u884c\u60c5\u3002\u53d1\u73b0\u65b0\u7248\u672c\u65f6\uff0c\u5e95\u90e8\u300c\u6211\u7684\u300d\u4e0e\u300c\u5b50\u5348\u6c50\u5f8b\u300d\u7248\u672c\u53f7\u53f3\u4fa7\u540c\u6b65\u663e\u793a\u7ea2\u70b9\u3002",
       "forceUpdate": false,
-      "phase": "staging_reserved"
+      "phase": "prepared",
+      "publishRequest": {
+        "sourceUrl": "https://github.com/chaonpu/Runner/releases/download/staged-apk-v4.2.0-signrun-49477477705/ziwuxilv-verified-v4.2.0.zip",
+        "artifactSha256": "7bb2c168ebbc252668301057592b87aa1705cc93b929b2731254c722fa2a414e",
+        "sourceCommit": "d8fd4e370f18bd4c63433f5717ec24681dfab46c",
+        "versionName": "4.2.0",
+        "versionCode": 304,
+        "apkSha256": "b2c93228079cfd1730c1aef370abbc3c278ddd86548eff3f73eef32dd8996865",
+        "signingCertificateSha256": "bef3f5cbb2989734f20740eddaac3e105dfecb6c63ea9275e178eedd892ec105",
+        "updateLog": "v4.2.0\n\u4fee\u590d AGLT \u66f4\u540d\u524d\u7684\u65e5K\u5386\u53f2\u65e0\u6cd5\u663e\u793a\u7684\u95ee\u9898\uff0c\u6838\u9a8c\u901a\u8fc7\u540e\u4fdd\u7559\u817e\u8baf\u63d0\u4f9b\u7684 CCXI \u5386\u53f2\u884c\u60c5\u3002\u53d1\u73b0\u65b0\u7248\u672c\u65f6\uff0c\u5e95\u90e8\u300c\u6211\u7684\u300d\u4e0e\u300c\u5b50\u5348\u6c50\u5f8b\u300d\u7248\u672c\u53f7\u53f3\u4fa7\u540c\u6b65\u663e\u793a\u7ea2\u70b9\u3002",
+        "forceUpdate": false
+      }
     }
   }
 }
