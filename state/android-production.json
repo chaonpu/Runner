@@ -2914,11 +2914,12 @@
     "edfd03454724fc051ef33c20174b97b4a64dfe8f": {
       "createdAt": "2026-12-16T02:49:00.002794+00:00",
       "liveSmoke": false,
-      "phase": "test_verified",
+      "phase": "signer_reserved",
       "route": "hosted",
+      "signingRoute": "cloud",
       "sourceSha": "edfd03454724fc051ef33c20174b97b4a64dfe8f",
       "testRunId": 49704742393,
-      "updatedAt": "2026-12-16T03:04:15.739794+00:00"
+      "updatedAt": "2026-12-16T03:04:24.403293+00:00"
     },
     "ee966d876952b4601fb316094caa66d1fdb86375": {
       "createdAt": "2026-10-18T05:54:52.930521+00:00",
