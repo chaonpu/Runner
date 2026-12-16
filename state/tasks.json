@@ -1334,6 +1334,19 @@
       "task": "stock_us",
       "updatedAt": "2026-12-15T23:55:33.876149+00:00",
       "workflow": "run-us.yml"
+    },
+    {
+      "coordinatorRunId": 49739793916,
+      "createdAt": "2026-12-16T07:02:04.425261+00:00",
+      "id": "stock_a:2026-12-16",
+      "publicationMode": "formal",
+      "repo": "chaonpu/Stock",
+      "route": "cloud",
+      "sourceSha": "0d641f54da545d4b21472069f9976b25507f8658",
+      "status": "reserved",
+      "task": "stock_a",
+      "updatedAt": "2026-12-16T07:02:04.425261+00:00",
+      "workflow": "run-a-share.yml"
     }
   ]
 }
