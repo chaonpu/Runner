@@ -1153,9 +1153,11 @@
     "5d74374896134b26e1bbc309fd886928c377ef55": {
       "createdAt": "2026-12-21T01:14:49.316567+00:00",
       "liveSmoke": false,
-      "phase": "reserved",
+      "phase": "test_started",
       "route": "hosted",
-      "sourceSha": "5d74374896134b26e1bbc309fd886928c377ef55"
+      "sourceSha": "5d74374896134b26e1bbc309fd886928c377ef55",
+      "testRunId": 50706176479,
+      "updatedAt": "2026-12-21T01:14:52.051897+00:00"
     },
     "5f73b14d55bbcb463585c9f3c7b58fa7de232ade": {
       "createdAt": "2026-12-03T12:31:55.735322+00:00",
