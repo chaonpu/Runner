@@ -5107,6 +5107,16 @@
         "tag": "staged-apk-v4.3.6-signrun-50660361369",
         "releaseId": 490270076
       }
+    },
+    "321": {
+      "sourceCommit": "5d74374896134b26e1bbc309fd886928c377ef55",
+      "versionName": "4.3.7",
+      "versionCode": 321,
+      "testRunId": 50706176479,
+      "signingRunId": 50708068740,
+      "updateLog": "v4.3.7\n\u4fee\u590d\u7f8e\u5143\u6307\u6570\u5468\u4e00\u65e9\u76d8\u5206\u65f6\u6324\u5230\u53f3\u4fa7\u3001\u6b21\u65e5\u65e9\u76d8\u5386\u53f2\u7f3a\u5931\u7684\u95ee\u9898\u3002\u4fee\u590d A50 \u671f\u8d27 CFD \u8de8\u5468\u672b\u4ec5\u663e\u793a\u5355\u70b9\u3001\u76d8\u95f4\u6c47\u603b\u91cd\u590d\u8ba1\u91cf\u7684\u95ee\u9898\u3002\u4fee\u6b63\u5916\u6c47\u5f00\u6536\u76d8\u540c\u523b\u548c\u65e5\u7ecf\u3001\u6052\u6307\u3001\u6052\u79d1\u671f\u8d27\u8de8\u65e5\u5206\u65f6\u663e\u793a\u3002\u666e\u901a\u56fe\u8868\u4e0e\u76ef\u76d8\u9875\u540c\u6b65\u751f\u6548\u3002",
+      "forceUpdate": false,
+      "phase": "staging_reserved"
     }
   }
 }
