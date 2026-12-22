@@ -3,12 +3,13 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import DEFAULT, call, patch
 
-from scheduler.production_ports import ProductionPorts, PUBLIC, PRIVATE, CONFIG
+from scheduler.production_ports import ProductionPorts, PUBLIC, PRIVATE, CONFIG, REGISTRY
 from scheduler.production_lease import Lease
 from scheduler.production_session import start, observe
 from scheduler.production_effect import verify
-from scheduler.production_registry import RegistryGuard
+from scheduler.production_registry import RegistryGuard, bind_run, observe_run, reserve
 from test_production_ports import Backend, record, env
 from test_production_session import Clock, DAY, OWNER, TARGET, SOURCE
 
@@ -60,6 +61,74 @@ class CompletionTests(unittest.TestCase):
             runner=lambda *args:{'name':'ziwuxilv-stock-win','status':'online','busy':False,'labelsVerified':True},
             active=lambda *args:{'status':'no_active_run'},clock=clock)
         return backend,ports,clock
+
+    def pending_finish(self, task='stock_a'):
+        backend, ports, clock = self.setup_ports()
+        lease = Lease(ports)
+        lease.arm(task, DAY, 'formal')
+        self.addCleanup(lease.release)
+        key = task + ':' + DAY
+        workflow = backend.config['tasks'][task]['cloudWorkflow']
+        backend.target.update(path='.github/workflows/' + workflow, status='completed',
+                              conclusion='success', run_started_at='2026-10-17T05:59:00Z',
+                              updated_at='2026-10-17T06:00:07Z')
+        state = reserve(backend.config, backend.state, task, route='cloud', business_date=DAY,
+                        coordinator_run_id=OWNER, source_sha=SOURCE, at=clock().isoformat())
+        state = bind_run(backend.config, state, key, run_id=TARGET, at=clock().isoformat())
+        backend.state = observe_run(backend.config, state, key, backend.target, at=clock().isoformat())
+        backend.calls.clear()
+        return backend, ports, {'taskId': key, 'runId': TARGET, 'sourceSha': SOURCE}
+
+    def assert_single_finish_write(self, backend):
+        self.assertEqual([call for call in backend.calls if call[0] != 'GET'],
+                         [('PUT', PUBLIC + '/contents/' + REGISTRY)])
+
+    def test_finish_accepts_last_read_after_stale_main_for_both_markets(self):
+        for task in ('stock_a', 'stock_us'):
+            with self.subTest(task=task):
+                backend, ports, session = self.pending_finish(task)
+                before = ports.load()
+                # Real initial load, nine stale reads, then the live registry on read ten.
+                reads = [DEFAULT] + [before] * 9 + [DEFAULT]
+                with patch.object(ports, 'load', wraps=ports.load, side_effect=reads), \
+                        patch('scheduler.production_session.time.sleep') as sleep:
+                    result = ports.finish(session)
+                self.assertTrue(result['businessVerified'])
+                self.assertFalse(result['safeToRetry'])
+                self.assertEqual(backend.state['tasks'][0]['status'], 'verified')
+                self.assertEqual(sleep.call_args_list, [call(0.5)] * 9)
+                self.assert_single_finish_write(backend)
+
+    def test_finish_permanently_old_main_times_out_without_rewriting(self):
+        backend, ports, session = self.pending_finish()
+        before = ports.load()
+        with patch.object(ports, 'load', return_value=before) as read, \
+                patch('scheduler.production_session.time.sleep') as sleep:
+            with self.assertRaisesRegex(RegistryGuard, 'visibility_timeout_no_redispatch'):
+                ports.finish(session)
+        self.assertEqual(read.call_count, 1 + 10)
+        self.assertEqual(sleep.call_count, 9)
+        self.assert_single_finish_write(backend)
+
+    def test_finish_conflicting_read_stops_immediately(self):
+        for drift in ('config', 'state', 'blob'):
+            with self.subTest(drift=drift):
+                backend, ports, session = self.pending_finish()
+                before = ports.load()
+                config, state, sha = deepcopy(before)
+                if drift == 'config':
+                    config['description'] = 'concurrent edit'
+                elif drift == 'state':
+                    state['description'] = 'concurrent edit'
+                    sha = record(REGISTRY, state)['sha']
+                else:
+                    sha = 'f' * 40
+                with patch.object(ports, 'load', side_effect=[before, (config, state, sha)]), \
+                        patch('scheduler.production_session.time.sleep') as sleep:
+                    with self.assertRaisesRegex(RegistryGuard, 'registry_confirmation_mismatch'):
+                        ports.finish(session)
+                sleep.assert_not_called()
+                self.assert_single_finish_write(backend)
 
     def test_exact_task_lease_full_fake_http_effect_verification_and_off_restore(self):
         backend,ports,clock=self.setup_ports(); original=deepcopy(backend.config)

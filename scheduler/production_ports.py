@@ -813,8 +813,9 @@ class ProductionPorts(ReadOnlyPorts):
             "branch":"main", "sha":sha, "message":"Verify original production task effect",
             "content":base64.b64encode((json.dumps(after,indent=2)+"\n").encode()).decode()})
         need(isinstance(response.get("content"),dict), "effect_write_unconfirmed")
-        current_cfg, current, _ = self.load()
-        need(current_cfg == config and current == after, "effect_finalization_confirmation_failed")
+        # main can still show the exact pre-write snapshot. Retry only reads,
+        # never the verified transition or the business dispatch.
+        confirm_persisted_state(self, config, state, after, sha)
         return dict(proof, taskId=row["id"], status="verified", businessVerified=True, safeToRetry=False)
 
 
