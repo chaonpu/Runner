@@ -1484,9 +1484,9 @@
       "route": "cloud",
       "runId": 51271831009,
       "sourceSha": "13343e713bda95652658070eb9966fc17e7be9d2",
-      "status": "running",
+      "status": "awaiting_effect_verification",
       "task": "stock_a",
-      "updatedAt": "2026-12-23T07:03:06.948462+00:00",
+      "updatedAt": "2026-12-23T07:06:07.058048+00:00",
       "workflow": "run-a-share.yml"
     }
   ]
