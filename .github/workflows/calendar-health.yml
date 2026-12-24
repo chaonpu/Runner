@@ -9,6 +9,13 @@ on:
     paths:
       - 'scheduler/calendar_watchdog.py'
       - 'tests/test_calendar_watchdog.py'
+      - 'scheduler/permit_audit.py'
+      - 'scheduler/production_lease.py'
+      - 'tests/production_fixtures.py'
+      - 'tests/test_production_permit_audit.py'
+      - 'tests/test_production_dry_run.py'
+      - 'tests/test_production_completion.py'
+      - 'tests/test_production_store.py'
       - 'scheduler/production_ports.py'
       - 'scheduler/production_session.py'
       - 'scheduler/production_coordinator.py'
@@ -47,6 +54,18 @@ jobs:
         with: {persist-credentials: false}
       - name: Test the same health policy independently of calendar maintenance
         run: python3 -m unittest discover -s tests -p 'test_calendar_watchdog.py' -v
+      - name: Read actual calendar coverage, source health and successful workflow history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scheduler.calendar_watchdog
+
+  scheduler-regression:
+    if: github.repository == 'chaonpu/Runner' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
       - name: Verify dispatch adapters, recovery and hold reconciliation without business execution
         run: |
           python3 -m unittest discover -s tests -p 'test_production_*.py' -q
@@ -56,7 +75,15 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_active_run_filters.py' -v
           python3 -m unittest discover -s tests -p 'test_read_transport.py' -v
           python3 -m unittest discover -s tests -p 'test_workflow_contract.py' -v
-      - name: Read actual calendar coverage, source health and successful workflow history
+
+  permit-audit:
+    if: github.repository == 'chaonpu/Runner' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Verify current dispatch switches and the exact owner of any temporary permit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -m scheduler.calendar_watchdog
+        run: python3 -m scheduler.permit_audit

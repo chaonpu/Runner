@@ -1,14 +1,13 @@
 import base64
 import copy
 import json
-from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
 from scheduler.production_registry import reserve, bind_run, RegistryGuard
 from scheduler.production_store import load, save, verify_change, CONTENTS_PATH
+from tests.production_fixtures import idle_config
 
-ROOT = Path(__file__).resolve().parents[1]
 NOW = "2026-10-17T07:00:00+08:00"
 LATER = "2026-10-17T07:01:00+08:00"
 RUN = 38967023305
@@ -16,7 +15,7 @@ SHA = "a" * 40
 
 
 def config(enabled=True):
-    obj = json.loads((ROOT / "config/repositories.json").read_text(encoding="utf-8"))
+    obj = idle_config()
     obj["dispatchEnabled"] = enabled
     obj["tasks"]["stock_a"]["enabledForDispatch"] = enabled
     return obj

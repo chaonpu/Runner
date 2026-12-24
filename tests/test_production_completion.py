@@ -1,25 +1,21 @@
 from copy import deepcopy
-from datetime import datetime, timezone
 import json
-from pathlib import Path
 import unittest
 from unittest.mock import DEFAULT, call, patch
 
 from scheduler.production_ports import ProductionPorts, PUBLIC, PRIVATE, CONFIG, REGISTRY
 from scheduler.production_lease import Lease
 from scheduler.production_session import start, observe
-from scheduler.production_effect import verify
 from scheduler.production_registry import RegistryGuard, bind_run, observe_run, reserve
 from test_production_ports import Backend, record, env
 from test_production_session import Clock, DAY, OWNER, TARGET, SOURCE
-
-ROOT=Path(__file__).resolve().parents[1]
+from tests.production_fixtures import idle_config
 
 
 class LifecycleBackend(Backend):
     def __init__(self):
         super().__init__()
-        self.config=json.loads((ROOT/'config/repositories.json').read_text())
+        self.config = idle_config()
         self.lose_config_ack=False
         self.fail_attest=False
 

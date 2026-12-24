@@ -1,13 +1,13 @@
 """Synthetic end-to-end failure tests. No network, credentials or private data."""
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-import json
 from pathlib import Path
 import unittest
 
 from scheduler.production_registry import RegistryGuard
 from scheduler.production_session import start, observe, WORKFLOW_REF
 from scheduler.production_store import verify_change
+from tests.production_fixtures import idle_config
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER, TARGET = 90000000111, 90000000222
@@ -33,7 +33,7 @@ class Clock:
 class MemoryPorts:
     """Only adapter used by the new core. Intentionally in the TEST file."""
     def __init__(self):
-        self.config = json.loads((ROOT / "config/repositories.json").read_text())
+        self.config = idle_config()
         self.config["dispatchEnabled"] = True
         self.config["tasks"]["stock_us"]["enabledForDispatch"] = True
         self.config["tasks"]["stock_us"]["windowsWorkflow"] = "run-us.yml"
@@ -156,8 +156,8 @@ class ProductionSessionTests(unittest.TestCase):
                     self.begin()
                 self.assertEqual(len(self.ports.dispatches), 0)
 
-    def test_actual_disabled_configuration_never_writes_or_dispatches(self):
-        self.ports.config = json.loads((ROOT / "config/repositories.json").read_text())
+    def test_disabled_configuration_never_writes_or_dispatches(self):
+        self.ports.config = idle_config()
         with self.assertRaisesRegex(RegistryGuard, "production_disabled"):
             self.begin()
         self.assertEqual(self.ports.events, ["load"])

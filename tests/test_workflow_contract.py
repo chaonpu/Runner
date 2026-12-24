@@ -1,6 +1,5 @@
 """Allowlisted business, health and recovery workflows."""
 from pathlib import Path
-import json
 import re
 import unittest
 
@@ -141,10 +140,24 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn('ANDROID_SIGNING_KEYSTORE', text)
         self.assertNotRegex(text, r'(?m)^\s+repository:')
 
-    def test_production_dispatch_stays_closed_between_runs(self):
-        config = json.loads((ROOT/'config/repositories.json').read_text())
-        self.assertIs(config['dispatchEnabled'], False)
-        self.assertTrue(all(t['enabledForDispatch'] is False for t in config['tasks'].values()))
+    def test_inspection_regression_and_live_permit_audit_are_independent(self):
+        text = (WORKFLOWS / 'calendar-health.yml').read_text()
+        names = re.split(r'(?m)^  ([\w-]+):\s*$', text.split('\njobs:\n', 1)[1])
+        jobs = dict(zip(names[1::2], names[2::2]))
+        self.assertEqual(set(jobs), {'inspect', 'scheduler-regression', 'permit-audit'})
+        for body in jobs.values():
+            self.assertIn("if: github.repository == 'chaonpu/Runner' && github.ref == 'refs/heads/main'", body)
+            self.assertIn('persist-credentials: false', body)
+            self.assertNotRegex(body, r'(?m)^\s*(needs|continue-on-error):')
+        self.assertIn('scheduler.calendar_watchdog', jobs['inspect'])
+        self.assertNotIn('test_production_', jobs['inspect'])
+        regression = jobs['scheduler-regression']
+        self.assertNotIn('github.token', regression)
+        for pattern in ('production_*', 'prebusiness_retry', 'active_run_filters',
+                        'read_transport', 'workflow_contract'):
+            self.assertIn(f"test_{pattern}.py", regression)
+        self.assertIn('python3 -m scheduler.permit_audit', jobs['permit-audit'])
+        self.assertIn('GH_TOKEN: ${{ github.token }}', jobs['permit-audit'])
 
 
 if __name__ == '__main__':

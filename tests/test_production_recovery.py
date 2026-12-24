@@ -1,16 +1,13 @@
 import copy
-import json
-from pathlib import Path
 import unittest
-from scheduler.production_recovery import reconcile,verify,STEP
+from scheduler.production_recovery import reconcile,STEP
 from scheduler.production_registry import RegistryGuard,validate
 from scheduler.production_store import verify_change
+from tests.production_fixtures import idle_config
 
 class RecoveryTests(unittest.TestCase):
     def setUp(self):
-        self.config=json.loads(Path('config/repositories.json').read_text())
-        self.config['dispatchEnabled']=False;self.config.pop('activeLease',None)
-        for spec in self.config['tasks'].values():spec['enabledForDispatch']=False
+        self.config = idle_config()
         self.row={'id':'stock_us:2026-10-16','task':'stock_us','repo':'chaonpu/Stock',
             'workflow':'run-us.yml','route':'windows','status':'hold',
             'coordinatorRunId':39028948173,'runId':39029549179,'sourceSha':'a'*40,

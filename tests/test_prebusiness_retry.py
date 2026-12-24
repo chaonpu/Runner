@@ -3,15 +3,14 @@ import base64
 from copy import deepcopy
 from datetime import datetime, timezone
 import json
-from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
 from scheduler.production_ports import ProductionPorts
 from scheduler.production_registry import RegistryGuard, validate
 from scheduler import production_coordinator as c
+from tests.production_fixtures import idle_config
 
-ROOT = Path(__file__).resolve().parents[1]
 DAY = "2026-10-26"
 TASK = "stock_a"
 KEY = TASK + ":" + DAY
@@ -22,7 +21,7 @@ ROUTE = "Prepare verified job-scoped GitHub route before Windows checkout"
 
 
 def data():
-    cfg = json.loads((ROOT / "config/repositories.json").read_text(encoding="utf-8"))
+    cfg = idle_config()
     assert cfg["dispatchEnabled"] is False
     row = {
         "id": KEY, "task": TASK, "repo": "chaonpu/Stock",

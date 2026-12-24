@@ -1,26 +1,18 @@
 import copy
-from datetime import datetime, timezone
-import json
-from pathlib import Path
 import unittest
 
 from scheduler.production_registry import (
     RegistryGuard, bind_run, observe_run, reserve, validate,
     archive_unstarted_reservation
 )
+from tests.production_fixtures import idle_config, idle_registry
 
-ROOT = Path(__file__).resolve().parents[1]
 TIME = "2026-10-17T06:00:00+08:00"
 SHA = "a" * 40
 
 
-def configuration():
-    cfg = json.loads((ROOT / "config/repositories.json").read_text(encoding="utf-8"))
-    return cfg
-
-
 def enabled_config():
-    cfg = configuration()
+    cfg = idle_config()
     cfg["dispatchEnabled"] = True
     for task in cfg["tasks"].values():
         task["enabledForDispatch"] = True
@@ -60,10 +52,23 @@ def run(status="completed", conclusion="success", **kw):
 
 
 class ProductionRegistryTests(unittest.TestCase):
-    def test_registry_now_empty_and_production_disabled(self):
-        cfg = configuration()
-        state = json.loads((ROOT / "state/tasks.json").read_text(encoding="utf-8"))
-        # Preserve the current on-disk schema, including its public-safe description.
+    def test_fixtures_are_fresh_even_after_temporary_dispatch(self):
+        cfg, state = idle_config(), idle_registry()
+        cfg["dispatchEnabled"] = True
+        cfg["activeLease"] = {"taskId": "stock_a:2026-10-19"}
+        cfg["tasks"]["stock_a"].update(enabledForDispatch=True, windowsWorkflow="run-a-share.yml")
+        state["tasks"][0]["status"] = "running"
+
+        fresh = idle_config()
+        self.assertIs(fresh["dispatchEnabled"], False)
+        self.assertNotIn("activeLease", fresh)
+        self.assertIs(fresh["tasks"]["stock_a"]["enabledForDispatch"], False)
+        self.assertIsNone(fresh["tasks"]["stock_a"]["windowsWorkflow"])
+        self.assertEqual(idle_registry()["tasks"][0]["status"], "verified")
+
+    def test_idle_history_valid_and_production_disabled(self):
+        cfg = idle_config()
+        state = idle_registry()
         self.assertIsInstance(state.get("tasks"), list)
         self.assertIs(validate(cfg, state), state)
         self.assertEqual(len(validate(cfg, blank())["tasks"]), 0)

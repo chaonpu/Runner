@@ -1,10 +1,8 @@
 """Real adapter code against an in-memory HTTP model. Never contacts GitHub."""
 import base64
 from copy import deepcopy
-from datetime import datetime, timezone
 import hashlib
 import json
-from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
@@ -15,8 +13,7 @@ from scheduler.production_registry import RegistryGuard, reserve, bind_run
 from scheduler.production_session import start, observe
 from test_production_session import environment, Clock, DAY, OWNER, TARGET, SOURCE
 from test_production_evidence import fixtures, RID as EVIDENCE_RUN
-
-ROOT = Path(__file__).resolve().parents[1]
+from tests.production_fixtures import idle_config
 
 
 def record(path, obj):
@@ -28,7 +25,7 @@ def record(path, obj):
 
 class Backend:
     def __init__(self):
-        self.config = json.loads((ROOT / "config/repositories.json").read_text())
+        self.config = idle_config()
         self.config["dispatchEnabled"] = True
         self.config["tasks"]["stock_us"].update(enabledForDispatch=True, windowsWorkflow="run-us.yml")
         self.state = {"schema": 1, "tasks": []}
@@ -217,8 +214,8 @@ class PortsTests(unittest.TestCase):
         with self.assertRaisesRegex(RegistryGuard, "read_only_ports_cannot_dispatch"): ports.dispatch()
         self.assertEqual(self.effects("PUT") + self.effects("POST"), [])
 
-    def test_current_disabled_live_configuration_never_writes(self):
-        self.backend.config = json.loads((ROOT / "config/repositories.json").read_text())
+    def test_disabled_configuration_never_writes(self):
+        self.backend.config = idle_config()
         with self.assertRaises(RegistryGuard): self.begin(self.ports())
         self.assertEqual(self.effects("PUT") + self.effects("POST"), [])
 
@@ -419,7 +416,7 @@ class PortsTests(unittest.TestCase):
 
     def test_command_line_always_uses_read_only_adapter_and_defaults_to_auto_date(self):
         ports = self.ports(ReadOnlyPorts)
-        self.backend.config = json.loads((ROOT / "config/repositories.json").read_text())
+        self.backend.config = idle_config()
         ctx = dict(env(), GITHUB_WORKFLOW_REF="chaonpu/Runner/.github/workflows/validate.yml@refs/heads/main",
                    GITHUB_EVENT_NAME="push")
         with patch("scheduler.production_ports.ReadOnlyPorts", return_value=ports) as read_factory, \
