@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import DEFAULT, call, patch
 
 from scheduler.production_ports import ProductionPorts, PUBLIC, PRIVATE, CONFIG, REGISTRY
-from scheduler.production_lease import Lease
+from scheduler.production_lease import Lease, cleanup
 from scheduler.production_session import start, observe
 from scheduler.production_registry import RegistryGuard, bind_run, observe_run, reserve
 from test_production_ports import Backend, record, env
@@ -78,6 +78,98 @@ class CompletionTests(unittest.TestCase):
     def assert_single_finish_write(self, backend):
         self.assertEqual([call for call in backend.calls if call[0] != 'GET'],
                          [('PUT', PUBLIC + '/contents/' + REGISTRY)])
+
+    def permit_change(self, task, phase):
+        backend, ports, _ = self.setup_ports()
+        if task == 'stock_us':
+            ports.env['GITHUB_WORKFLOW_REF'] = 'chaonpu/Runner/.github/workflows/stock-us.yml@refs/heads/main'
+        lease = Lease(ports)
+        if phase != 'arm':
+            lease.arm(task, DAY, 'formal')
+        before = lease.read()
+        backend.calls.clear()
+
+        def change():
+            if phase == 'arm':
+                lease.arm(task, DAY, 'formal')
+            elif phase == 'release':
+                lease.release()
+            else:
+                with patch('scheduler.production_ports.ReadOnlyPorts', return_value=ports):
+                    cleanup(ports.env)
+
+        return backend, lease, before, change
+
+    def assert_one_permit_write(self, backend):
+        self.assertEqual([c for c in backend.calls if c[0] != 'GET'],
+                         [('PUT', PUBLIC + '/contents/' + CONFIG)])
+
+    def test_permit_last_read_can_confirm_both_markets_and_cleanup(self):
+        for task in ('stock_a', 'stock_us'):
+            for phase in ('arm', 'release', 'cleanup'):
+                with self.subTest(task=task, phase=phase):
+                    backend, lease, before, change = self.permit_change(task, phase)
+                    # One pre-write read, nine old responses, then the actual written document.
+                    with patch.object(Lease, 'read', wraps=lease.read,
+                                      side_effect=[before] * 10 + [DEFAULT]) as read, \
+                            patch('scheduler.production_lease.time.sleep') as sleep:
+                        change()
+                    self.assertEqual(read.call_count, 11)
+                    self.assertEqual(sleep.call_args_list, [call(0.5)] * 9)
+                    self.assert_one_permit_write(backend)
+                    if phase == 'arm':
+                        self.assertEqual(backend.config['activeLease']['taskId'], task + ':' + DAY)
+                    else:
+                        self.assertEqual(backend.config, idle_config())
+
+    def test_permit_stale_timeout_and_drift_stop_without_rewriting(self):
+        for phase, error in [('arm', 'production_permit_confirmation_failed'),
+                             ('release', 'production_permit_restore_unconfirmed'),
+                             ('cleanup', 'permit_cleanup_unconfirmed')]:
+            for kind in ('stale', 'config', 'blob', 'read_error'):
+                with self.subTest(phase=phase, kind=kind):
+                    backend, _, before, change = self.permit_change('stock_us', phase)
+                    cfg, sha = before
+                    unexpected = {
+                        'config': (dict(cfg, description='concurrent edit'), sha),
+                        'blob': (cfg, 'f' * 40),
+                        'read_error': RegistryGuard('ports_response_uncertain_no_retry'),
+                    }
+                    reads = [before] * 11 if kind == 'stale' else [before, unexpected[kind]]
+                    reason = 'ports_response_uncertain_no_retry' if kind == 'read_error' else error
+                    with patch.object(Lease, 'read', side_effect=reads) as read, \
+                            patch('scheduler.production_lease.time.sleep') as sleep:
+                        with self.assertRaisesRegex(RegistryGuard, reason):
+                            change()
+                    self.assertEqual(read.call_count, len(reads))
+                    self.assertEqual(sleep.call_count, 9 if kind == 'stale' else 0)
+                    self.assert_one_permit_write(backend)
+
+    def test_permit_different_written_blob_is_not_confirmation(self):
+        backend, lease, before, change = self.permit_change('stock_a', 'arm')
+
+        def read():
+            return (lease.armed, 'e' * 40) if lease.armed else before
+
+        with patch.object(Lease, 'read', side_effect=read), \
+                patch('scheduler.production_lease.time.sleep') as sleep:
+            with self.assertRaisesRegex(RegistryGuard, 'production_permit_confirmation_failed'):
+                change()
+        sleep.assert_not_called()
+        self.assert_one_permit_write(backend)
+
+    def test_permit_invalid_write_receipt_cannot_trigger_a_retry(self):
+        for invalid in (None, {}, {'sha': 'bad'}, {'sha': record(CONFIG, idle_config())['sha']}):
+            with self.subTest(invalid=invalid):
+                _, lease, _, change = self.permit_change('stock_us', 'arm')
+                with patch.object(lease, 'put', return_value={'content': invalid}) as put, \
+                        patch.object(lease, 'read', wraps=lease.read) as read, \
+                        patch('scheduler.production_lease.time.sleep') as sleep:
+                    with self.assertRaisesRegex(RegistryGuard, 'production_permit_confirmation_failed'):
+                        change()
+                put.assert_called_once()
+                read.assert_called_once()
+                sleep.assert_not_called()
 
     def test_finish_accepts_last_read_after_stale_main_for_both_markets(self):
         for task in ('stock_a', 'stock_us'):
