@@ -183,7 +183,7 @@ def validate(config: dict, state: dict) -> dict:
     # archive kinds must not circumvent one another's single-retry limit.
     if {x["id"] for x in archived} & {x["id"] for x in reservations}:
         raise RegistryGuard("multiple_prebusiness_retries_for_same_session")
-    # A failed post-start US computation may be retired only by a separate
+    # A failed post-start formal computation may be retired only by a separate
     # exact-run attestation that proves zero downstream ledger/email effects.
     # Preserve its original job, coordinator and commit identity forever.
     no_effect = state.get("retiredNoEffectFailures", [])
@@ -191,7 +191,9 @@ def validate(config: dict, state: dict) -> dict:
         raise RegistryGuard("retired_no_effect_metadata_invalid")
     if no_effect:
         if (any(not isinstance(x, dict) or x.get("status") != "hold"
-                or x.get("task") != "stock_us" or x.get("route") != "cloud"
+                or x.get("task") not in ("stock_a", "stock_us") or x.get("route") != "cloud"
+                or x.get("publicationMode") != "formal"
+                or not re.fullmatch(r"[a-f0-9]{40}", str(x.get("sourceSha", "")))
                 or type(x.get("runId")) is not int
                 for x in no_effect)
                 or len({x.get("id") for x in no_effect}) != len(no_effect)):
@@ -200,9 +202,13 @@ def validate(config: dict, state: dict) -> dict:
         archived_ids = {x["id"] for x in archived + reservations}
         if ({x["id"] for x in no_effect} & archived_ids):
             raise RegistryGuard("multiple_no_effect_retries_for_same_session")
-        all_active_runs = {x.get("runId") for x in state["tasks"]}
+        all_active_runs = {x.get("runId") for x in state["tasks"] + archived}
         if any(x["runId"] in all_active_runs for x in no_effect):
             raise RegistryGuard("retired_no_effect_active_run_conflict")
+        coordinators = {x["coordinatorRunId"] for x in no_effect}
+        if len(coordinators) != len(no_effect) or any(
+                x["coordinatorRunId"] in coordinators for x in state["tasks"] + archived + reservations):
+            raise RegistryGuard("retired_no_effect_reused_coordinator")
     return state
 
 

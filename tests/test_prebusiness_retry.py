@@ -501,6 +501,169 @@ class RecoveryTests(unittest.TestCase):
             {"total_count": 1, "workflow_runs": [deepcopy(proof)]})
         return cfg, target, memory, failure, proof
 
+    def a_noeffect_fixture(self):
+        cfg, target, memory, failure = self.cloud_fixture()
+        memory[0]["tasks"][0].update(status="hold", runId=RUN)
+        target.env.update(
+            REQUEST_TASK=TASK, REQUEST_PUBLICATION_MODE="theoretical_catchup",
+            GITHUB_REPOSITORY="chaonpu/Runner", GITHUB_REF="refs/heads/main",
+            GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR="chaonpu",
+            GITHUB_WORKFLOW_REF="chaonpu/Runner/.github/workflows/production-dispatch.yml@refs/heads/main",
+            GITHUB_SHA="b" * 40, GITHUB_RUN_ID=str(OWNER + 1), GITHUB_RUN_ATTEMPT="1",
+        )
+        # Before the next close, the previous day is still the native session.
+        target.clock = lambda: datetime(2026, 10, 27, 4, tzinfo=timezone.utc)
+        job = failure["jobs"][0]
+        job.update(head_sha=SHA, head_branch="main", labels=["ubuntu-latest"], run_attempt=1,
+                   runner_group_name="GitHub Actions")
+        job["steps"] = []
+
+        def add(result, *names):
+            for name in names:
+                job["steps"].append(dict(name=name, number=len(job["steps"]) + 1,
+                                         status="completed", conclusion=result))
+
+        add("success", "Set up job", "Validate optional Runner task identity", "Checkout repository",
+            "Verify private database write token", "Checkout theoretical-holdings repository",
+            "Restore rebuildable ETF response cache", "Verify authoritative database bytes before business changes",
+            "Install coordinator-pinned public calendar snapshot", "Attest calendar snapshot " + "c" * 64,
+            "Admit exact RUNNER task and Stock run binding before coordinated business",
+            "Check coordinated settled inputs are still current")
+        add("skipped", "Reconcile verified A-share ledger projection")
+        add("success", "Skip completed A-share session", "Install dependencies")
+        add("failure", "Run A-share strategy with retry")
+        add("success", "Show generated result summary")
+        add("skipped", "Verify approved mobile HTML full report", "Verify private snapshot contract",
+            "Publish verified snapshot and ledger to private database",
+            "Synchronize coordinated inputs to the confirmed settled ledger",
+            "Save successful strategy state")
+        add("success", "Save failure-safe caches")
+        add("skipped", "Verify and attest published ledger receipt",
+            "Send A-share mail only after verified ledger publication",
+            "Seal postrun-verified A-share code and rule fingerprint")
+        add("success", "Check rebuildable ETF cache directory without hashing quote files",
+            "Checkpoint rebuildable ETF response cache", "Post Checkout theoretical-holdings repository",
+            "Post Checkout repository", "Complete job")
+        coordinator = dict(run(), id=OWNER, path=".github/workflows/production-dispatch.yml",
+                           repository={"full_name": "chaonpu/Runner"}, inputs={"execute": True})
+        target.private_reader.return_value.get.side_effect = lambda path: (
+            deepcopy(failure) if "/jobs?" in path else deepcopy(coordinator)
+            if path.endswith(f"/actions/runs/{OWNER}") else
+            {"total_count": 1, "workflow_runs": [run()]})
+        return cfg, target, memory, job, coordinator
+
+    def test_cloud_a_calculation_failure_archives_exact_run_once_without_dispatch(self):
+        cfg, target, memory, job, coordinator = self.a_noeffect_fixture()
+        coordinator.pop("inputs")  # REST can omit inputs.
+        previous = deepcopy(memory[0]["tasks"][0])
+        other = dict(previous, id=TASK + ":2026-10-23", runId=RUN - 1, coordinatorRunId=OWNER - 1)
+        memory[0]["tasks"].append(other)
+        outcome = target.retire_prebusiness_hold(TASK, DAY)
+        self.assertEqual(outcome["status"], "cloud_noeffect_recovery_attested")
+        self.assertEqual((outcome["dispatches"], outcome["businessVerified"]), (0, False))
+        target.requester.assert_called_once()
+        _, method, path, body = target.requester.call_args.args
+        self.assertEqual((method, path, body["sha"]),
+                         ("PUT", "/repos/chaonpu/Runner/contents/state/tasks.json", "a" * 40))
+        self.assertEqual(memory[0]["tasks"], [other])
+        self.assertEqual(memory[0]["retiredNoEffectFailures"], [previous])
+        # A subsequent run with a new source must keep the original failure intact.
+        memory[0]["tasks"].append(dict(previous, sourceSha="f" * 40, coordinatorRunId=OWNER + 2,
+                                        runId=RUN + 2, publicationMode="theoretical_catchup"))
+        validate(cfg, memory[0])
+        target.requester.reset_mock()
+        with self.assertRaisesRegex(RegistryGuard, "once_per_session"):
+            target.retire_prebusiness_hold(TASK, DAY)
+        target.requester.assert_not_called()
+
+    def test_cloud_a_requires_independent_skip_proof_for_every_effect(self):
+        _, _, _, job, _ = self.a_noeffect_fixture()
+        for name in [s["name"] for s in job["steps"] if s["conclusion"] == "skipped"]:
+            for outcome in (None, "success", "cancelled"):
+                with self.subTest(name=name, outcome=outcome):
+                    _, target, memory, current, _ = self.a_noeffect_fixture()
+                    step = next(s for s in current["steps"] if s["name"] == name)
+                    if outcome is None:
+                        current["steps"].remove(step)
+                    else:
+                        step["conclusion"] = outcome
+                    with self.assertRaises(RegistryGuard):
+                        target.retire_prebusiness_hold(TASK, DAY)
+                    target.requester.assert_not_called()
+                    self.assertEqual(memory[0]["tasks"][0]["status"], "hold")
+
+    def test_cloud_a_rejects_identity_session_or_phase_drift(self):
+        for case in ("old_day", "different_market", "new_source", "wrong_workflow",
+                     "different_actor", "preview", "same_coordinator", "other_date",
+                     "new_attempt", "wrong_job_sha", "other_route", "changed_order",
+                     "unknown_pre", "unknown_post", "snapshot", "extra_failure", "open_lease",
+                     "missing_prerequisite", "unconfirmed", "conflicting_inputs",
+                     "incomplete_trace", "other_calendar", "wrong_group"):
+            with self.subTest(case=case):
+                cfg, target, memory, job, coordinator = self.a_noeffect_fixture()
+                steps = {s["name"]: s for s in job["steps"]}
+                if case == "old_day":
+                    target.clock = lambda: datetime(2026, 10, 27, 7, tzinfo=timezone.utc)
+                elif case == "different_market":
+                    target.env["REQUEST_TASK"] = "stock_us"
+                elif case == "new_source":
+                    target.run.return_value["head_sha"] = "a" * 40
+                elif case == "wrong_workflow":
+                    coordinator["path"] = ".github/workflows/stock-us.yml"
+                elif case == "different_actor":
+                    coordinator["actor"]["login"] = "other"
+                elif case == "preview":
+                    coordinator["inputs"]["execute"] = False
+                elif case == "same_coordinator":
+                    target.env["GITHUB_RUN_ID"] = str(OWNER)
+                elif case == "other_date":
+                    coordinator["inputs"]["business_date"] = "2026-10-25"
+                elif case == "new_attempt":
+                    job["run_attempt"] = 2
+                elif case == "wrong_job_sha":
+                    job["head_sha"] = "e" * 40
+                elif case == "other_route":
+                    job["labels"] = ["self-hosted"]
+                elif case == "changed_order":
+                    steps["Verify private snapshot contract"]["number"] = 1
+                elif case == "unknown_pre":
+                    steps["Restore rebuildable ETF response cache"]["name"] = "Unknown write"
+                elif case == "unknown_post":
+                    steps["Checkpoint rebuildable ETF response cache"]["name"] = "Other write"
+                elif case == "snapshot":
+                    steps["Run A-share strategy with retry"]["conclusion"] = "success"
+                    steps["Verify private snapshot contract"]["conclusion"] = "failure"
+                elif case == "extra_failure":
+                    steps["Save failure-safe caches"]["conclusion"] = "failure"
+                elif case == "open_lease":
+                    cfg["activeLease"] = {}
+                elif case == "missing_prerequisite":
+                    steps["Check coordinated settled inputs are still current"]["conclusion"] = "skipped"
+                elif case == "unconfirmed":
+                    steps["Run A-share strategy with retry"]["status"] = "in_progress"
+                elif case == "conflicting_inputs":
+                    target.run.return_value["inputs"] = {"force_run": True}
+                elif case == "incomplete_trace":
+                    job["steps"].pop()
+                elif case == "other_calendar":
+                    target.run.return_value["inputs"] = dict(
+                        force_run=False, task_id=KEY, coordinator_run_id=str(OWNER),
+                        runner_mode="ubuntu", calendar_revision="d" * 64)
+                elif case == "wrong_group":
+                    job["runner_group_name"] = "other"
+                with self.assertRaises(RegistryGuard):
+                    target.retire_prebusiness_hold(TASK, DAY)
+                target.requester.assert_not_called()
+                self.assertNotIn("retiredNoEffectFailures", memory[0])
+
+    def test_cloud_a_unconfirmed_archive_never_repeats_put(self):
+        _, target, _, _, _ = self.a_noeffect_fixture()
+        target.requester.side_effect = None
+        target.requester.return_value = {"content": {"sha": "b" * 40}}
+        with self.assertRaisesRegex(RegistryGuard, "archive_unconfirmed"):
+            target.retire_prebusiness_hold(TASK, DAY)
+        target.requester.assert_called_once()
+
     def retire_us_noeffect(self, target):
         with patch("scheduler.production_ports.context", return_value=OWNER):
             return target.retire_prebusiness_hold("stock_us", DAY)
