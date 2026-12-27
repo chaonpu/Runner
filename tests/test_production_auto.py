@@ -15,6 +15,33 @@ def utc(month, day, hour, minute=0):
 
 
 class AutomaticStrategyTests(unittest.TestCase):
+    def test_cloud_only_stops_before_readiness_even_with_idle_windows(self):
+        for task in ("stock_a", "stock_us"):
+            for capacity in ("insufficient", "exhausted", "unknown"):
+                ports = Mock()
+                ports.env = {"STOCK_CLOUD_ONLY": "true"}
+                cfg = {"tasks": {task: {}}, "accounts": {"chaonpu": {}}}
+                with self.subTest(task=task, capacity=capacity), \
+                     patch.object(c, "existing_attempt", return_value={"status":"no_active_run"}), \
+                     patch.object(c, "hosted_capacity", return_value=capacity), \
+                     patch.object(c, "runner_for_repo") as runner, \
+                     self.assertRaisesRegex(RegistryGuard, "cloud_only_route_unavailable"):
+                    c.prepare(ports, cfg, task, "2026-10-19", "theoretical_catchup", {"tasks":[]})
+                runner.assert_not_called()
+                ports.requester.assert_not_called()
+
+    def test_cloud_only_preserves_prior_hold_if_billing_unverified(self):
+        env = dict(environment(), STOCK_CLOUD_ONLY="true")
+        with patch.object(c, "ProductionPorts") as cls, \
+             patch.object(c, "hosted_capacity", return_value="unknown"):
+            ports = cls.return_value
+            ports.load.return_value = ({"accounts":{"chaonpu":{}}, "tasks":{"stock_a":{}}},
+                                       {"tasks":[{"id":"stock_a:2026-12-25","status":"hold"}]}, "a"*40)
+            with self.assertRaisesRegex(RegistryGuard, "cloud_only_route_unavailable"):
+                c.execute(env, "stock_a", "2026-12-25", "theoretical_catchup")
+            ports.retire_prebusiness_hold.assert_not_called()
+            ports.requester.assert_not_called()
+
     def test_both_market_readiness_dispatches_request_auto_with_own_verified_source(self):
         for task, workflow in (("stock_a", "production-readiness-cloud-a.yml"),
                                ("stock_us", "production-readiness-cloud-us.yml")):
@@ -158,7 +185,7 @@ class AutomaticStrategyTests(unittest.TestCase):
         with self.assertRaisesRegex(RegistryGuard,'publication_window'):
             c.resolve_request('stock_us',mode='formal',now=utc(10,17,17))
 
-    def test_workflows_only_expose_execute_and_remain_manual(self):
+    def test_manual_workflows_expose_only_execute_and_optional_cloud_restriction(self):
         from pathlib import Path
         import re
         root=Path(__file__).resolve().parents[1]
@@ -166,7 +193,10 @@ class AutomaticStrategyTests(unittest.TestCase):
             text=(root/'.github/workflows'/name).read_text()
             trigger=text.split('on:\n',1)[1].split('\npermissions:',1)[0]
             self.assertEqual(re.findall(r'^  (\w+):',trigger,re.M),['workflow_dispatch'])
-            self.assertEqual(re.findall(r'^      (\w+):',trigger,re.M),['execute'])
+            self.assertEqual(re.findall(r'^      (\w+):',trigger,re.M),['execute','cloud_only'])
+            self.assertEqual(trigger.count("type: boolean"), 2)
+            self.assertEqual(trigger.count("default: false"), 2)
+            self.assertIn('STOCK_CLOUD_ONLY: ${{ inputs.cloud_only }}', text)
             self.assertIn('args=(--task "$TASK")',text)
             self.assertNotIn('inputs.business_date',text)
             self.assertNotIn('inputs.publication_mode',text)

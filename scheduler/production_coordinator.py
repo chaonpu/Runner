@@ -14,7 +14,7 @@ from scheduler.production_evidence import WORKFLOWS as READY_WORKFLOWS, CLOUD_WO
 from scheduler.policies import hosted_capacity
 from scheduler.production_lease import Lease
 from scheduler.production_registry import RegistryGuard
-from scheduler.production_session import start
+from scheduler.production_session import cloud_only, start
 from scheduler.production_watch import watch
 from scheduler.probes import existing_attempt, runner_for_repo
 
@@ -43,6 +43,7 @@ def prepare(ports, cfg, task, day, mode, state):
     # Cloud readiness must never depend on a Windows runner being online.
     billing = ports.bill("chaonpu", account, ports.env)
     capacity = hosted_capacity(billing, spec, now=ports.clock())
+    need(not cloud_only(ports.env) or capacity == "available", "cloud_only_route_unavailable")
     if capacity == "available":
         workflow, route = CLOUD_WORKFLOWS[task], "cloud"
     elif capacity in ("insufficient", "exhausted"):
@@ -170,6 +171,11 @@ def execute(env, task, day, mode):
     config,state,_ = ports.load()
     registered = [r for r in state["tasks"] if r["id"] == task+":"+day]
     if registered and len(registered) == 1 and registered[0].get("status") in ("hold", "reserved"):
+        # Do not retire a failed run if its replacement cannot even start.
+        if cloud_only(env):
+            billing = ports.bill("chaonpu", config["accounts"]["chaonpu"], env)
+            need(hosted_capacity(billing, config["tasks"][task], now=ports.clock()) == "available",
+                 "cloud_only_route_unavailable")
         proof = ports.retire_prebusiness_hold(task, day)
         print(json.dumps({"phase": "bounded_prebusiness_recovery", **proof}, sort_keys=True), flush=True)
         config, state, _ = ports.load()

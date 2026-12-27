@@ -22,7 +22,7 @@ from scheduler.exchange_schedule import evaluate
 from scheduler.production_evidence import inspect, WORKFLOWS as READY_WINDOWS, CLOUD_WORKFLOWS
 from scheduler.policies import hosted_capacity
 from scheduler.production_registry import RegistryGuard, validate, observe_run
-from scheduler.production_session import context, dispatch_inputs, readiness, confirm_persisted_state, WORKFLOWS, WORKFLOW_REF, SHA, RUN_ID
+from scheduler.production_session import cloud_only, context, dispatch_inputs, readiness, confirm_persisted_state, WORKFLOWS, WORKFLOW_REF, SHA, RUN_ID
 from scheduler.production_store import save as registry_save, verify_change
 from scheduler.probes import GitHubReadOnly, account_usage, runner_for_repo, existing_attempt, retryable_get_error, safe_error
 
@@ -161,7 +161,8 @@ class ReadOnlyPorts:
         need(calendar.get("businessDate") == day, "ports_task_date_invalid")
         account = config["accounts"]["chaonpu"]
         billing = self.bill("chaonpu", account, self.env)
-        runners = self.runner("chaonpu/Stock", spec.get("runnerName"), account, self.env)
+        only = cloud_only(self.env)
+        runners = {} if only else self.runner("chaonpu/Stock", spec.get("runnerName"), account, self.env)
         # A/US share a private ledger publication lock: either active workflow
         # blocks a new production start, including untagged independent runs.
         attempts = [self.active("chaonpu/Stock", wf, account, self.env) for wf in WORKFLOWS.values()]
@@ -170,6 +171,7 @@ class ReadOnlyPorts:
         # Require evidence from the route actually chosen for this account.
         # A prior green Windows run cannot stand in for a new cloud preflight.
         capacity = hosted_capacity(billing, spec, now=self.clock())
+        need(not only or capacity == "available", "cloud_only_route_unavailable")
         workflow = CLOUD_WORKFLOWS[task] if capacity == "available" else READY_WINDOWS[task]
         evidence = inspect(self.private_reader(), task, day, self.clock(),
                            spec.get("publicationMode", "formal"), expected_workflow=workflow,
@@ -819,6 +821,8 @@ class ProductionPorts(ReadOnlyPorts):
         need(isinstance(inputs, dict) and {"task_id", "coordinator_run_id", "force_run", "runner_mode"}.issubset(inputs)
              and set(inputs).issubset({"task_id", "coordinator_run_id", "force_run", "runner_mode", "publication_mode", "calendar_revision"}),
              "ports_dispatch_inputs_invalid")
+        need(not cloud_only(self.env) or inputs.get("runner_mode") == "ubuntu",
+             "cloud_only_dispatch_rejected")
         expected_calendar = self.env.get("ZIWU_CALENDAR_REVISION", "")
         need((bool(re.fullmatch(r"[0-9a-f]{64}", expected_calendar))
               and inputs.get("calendar_revision") == expected_calendar)

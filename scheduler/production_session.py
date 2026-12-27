@@ -34,6 +34,12 @@ def need(ok, code):
         raise RegistryGuard(code)
 
 
+def cloud_only(env):
+    value = env.get("STOCK_CLOUD_ONLY", "false")
+    need(value in ("true", "false"), "invalid_cloud_only_flag")
+    return value == "true"
+
+
 def context(env):
     need(isinstance(env, dict)
          and env.get("GITHUB_REPOSITORY") == "chaonpu/Runner"
@@ -176,6 +182,7 @@ def start(ports, task, business_date, env, *, clock=lambda: datetime.now(timezon
     need(task in WORKFLOWS and isinstance(business_date, str), "session_task_invalid")
     config, state, sha = load(ports)
     route, source_sha = readiness(ports, config, state, task, business_date, clock)
+    need(not cloud_only(env) or route == "cloud", "cloud_only_route_unavailable")
     publication_mode = config["tasks"][task].get("publicationMode", "formal")
     key = task + ":" + business_date
     reserved = reserve(config, state, task, route=route,

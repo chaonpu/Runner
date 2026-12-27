@@ -7,6 +7,10 @@ on:
         description: "运行策略／自动补算（不勾选仅检查）"
         type: boolean
         default: false
+      cloud_only:
+        description: "仅使用 GitHub 托管 Ubuntu（额度不足或无法核实时停止，不切换 Windows）"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,6 +31,7 @@ jobs:
       CHAONPU_BILLING_READ_TOKEN: ${{ secrets.CHAONPU_BILLING_READ_TOKEN }}
       RUNNER_READ_TOKEN: ${{ secrets.RUNNER_READ_TOKEN }}
       REQUEST_TASK: stock_a
+      STOCK_CLOUD_ONLY: ${{ inputs.cloud_only }}
     steps:
       - name: Checkout trusted public coordinator only
         uses: actions/checkout@v4

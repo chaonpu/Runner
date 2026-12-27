@@ -337,6 +337,27 @@ class ProductionSessionTests(unittest.TestCase):
             self.assertEqual(self.ports.writes, 0)
             self.assertEqual(self.ports.dispatches, [])
 
+    def test_cloud_only_rejects_windows_before_reservation_even_when_online(self):
+        self.env["STOCK_CLOUD_ONLY"] = "true"
+        with self.assertRaisesRegex(RegistryGuard, "cloud_only_route_unavailable"):
+            self.begin()
+        self.assertEqual((self.ports.writes, self.ports.dispatches), (0, []))
+
+    def test_cloud_only_ubuntu_and_quota_change(self):
+        for drift in (False, True):
+            self.setUp()
+            self.env["STOCK_CLOUD_ONLY"] = "true"
+            if drift:
+                self.ports.audit_drift = {"billing": deepcopy(self.ports.audit_value["billing"])}
+            self.ports.audit_value["billing"]["chaonpu"].update(status="available", remainingFreeMinutes=100)
+            if drift:
+                with self.assertRaises(RegistryGuard):
+                    self.begin()
+                self.assertFalse(self.ports.dispatches)
+            else:
+                self.begin()
+                self.assertEqual(self.ports.dispatches[0][2]["inputs"]["runner_mode"], "ubuntu")
+
     def test_cloud_requires_verified_fresh_task_budget(self):
         self.ports.audit_value["billing"] = {"chaonpu": {
             "status": "available", "independentlyVerified": True,
