@@ -1722,9 +1722,9 @@
       "route": "cloud",
       "runId": 53058099825,
       "sourceSha": "4840d12e0e8bd821f9cb7e254929b0c4aa2234f5",
-      "status": "awaiting_effect_verification",
+      "status": "verified",
       "task": "stock_us",
-      "updatedAt": "2027-01-01T00:00:10.688283+00:00",
+      "updatedAt": "2027-01-01T00:00:14.739649+00:00",
       "workflow": "run-us.yml"
     }
   ]
