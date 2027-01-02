@@ -11,18 +11,22 @@ from scheduler.preflight import preflight
 from scheduler.production_registry import reserve, RegistryGuard
 
 CONFIG = json.loads((Path(__file__).resolve().parents[1] / "config/repositories.json").read_text())
+NOW = datetime(2027, 1, 1, tzinfo=timezone.utc)
 
 def quota(status):
-    now = datetime.now(timezone.utc)
     return {"status": status, "independentlyVerified": True,
             "remainingFreeMinutes": 0 if status == "exhausted" else 10000,
-            "period": now.strftime("%Y-%m"),
-            "observedAt": now.isoformat()}
+            "period": NOW.strftime("%Y-%m"),
+            "observedAt": NOW.isoformat()}
 
 def online(name):
     return {"name": name, "status": "online", "busy": False, "labelsVerified": True}
 
 class RouteTests(unittest.TestCase):
+    def setUp(self):
+        clock = self.enterContext(patch("scheduler.policies.datetime", wraps=datetime))
+        clock.now.return_value = NOW
+
     def test_usage_never_claims_allowance(self):
         self.assertEqual(billing_state({"status": "available", "independentlyVerified": False}), "unknown")
         self.assertEqual(billing_state({"grossQuantity": 2000, "discountQuantity": 2000}), "unknown")
@@ -59,7 +63,10 @@ class RouteTests(unittest.TestCase):
         quotas = {"anwpustudent-lab": quota("exhausted"), "chaonpu": quota("available")}
         self.assertEqual(decide("android", task, quotas, {}).route, "deferred")
         d = decide("android", task, quotas, {}, signing_source_verified=True)
-        self.assertEqual((d.route, d.workflow), ("cloud-signing", "android.yml"))
+        self.assertEqual((d.route, d.workflow), ("cloud-signing", "cloud-signing-verified-handoff.yml"))
+        # Even a recent reading from the previous billing year cannot authorize signing.
+        quotas["chaonpu"].update(period="2026-12", observedAt="2026-12-31T23:59:59+00:00")
+        self.assertEqual(decide("android", task, quotas, {}, signing_source_verified=True).route, "deferred")
 
     def test_android_windows_requires_both_runner_services(self):
         task = CONFIG["tasks"]["android"]

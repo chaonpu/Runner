@@ -2,10 +2,14 @@
 from datetime import datetime, timezone
 import io
 import json
+import os
+from pathlib import Path
+import tempfile
 from unittest.mock import Mock, patch
 import unittest
 
 from scheduler import production_coordinator as c
+from scheduler import calendar_runtime as runtime
 from scheduler.production_registry import RegistryGuard
 from test_production_session import environment
 
@@ -175,9 +179,37 @@ class AutomaticStrategyTests(unittest.TestCase):
         self.assertEqual((china['businessDate'],china['publicationMode']),('2026-09-30','theoretical_catchup'))
         self.assertEqual((us['businessDate'],us['publicationMode']),('2026-11-27','formal'))
 
+    def test_bundled_rollover_offline_and_first_close_in_each_market(self):
+        offline = Mock(side_effect=OSError("offline"))
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True), \
+                patch.object(runtime, "_snapshot", None):
+            cache = Path(folder) / "calendar.json"
+            pinned = runtime.pin_latest(cache, fetch=offline)
+            self.assertEqual(pinned["calendarOrigin"], "bundled")
+            self.assertEqual(cache.read_bytes(), runtime.seed_path().read_bytes())
+            for task, hour in (("stock_a", 7), ("stock_us", 21)):
+                for day, hh, mm, expected, mode in (
+                    (1, 9, 0, "2026-12-31", "theoretical_catchup"),
+                    (4, hour - 1, 59, "2026-12-31", "theoretical_catchup"),
+                    (4, hour, 0, "2027-01-04", "formal"),
+                ):
+                    with self.subTest(task=task, day=day, hour=hh):
+                        now = datetime(2027, 1, day, hh, mm, tzinfo=timezone.utc)
+                        plan = c.resolve_request(task, now=now)
+                        self.assertEqual((plan["businessDate"], plan["publicationMode"]), (expected, mode))
+                        self.assertEqual(plan["calendarRevision"], pinned["calendarRevision"])
+                        if mode == "theoretical_catchup":
+                            with self.assertRaisesRegex(RegistryGuard, "publication_window"):
+                                c.resolve_request(task, mode="formal", now=now)
+            with self.assertRaisesRegex(runtime.CalendarUnavailable, "requested_revision_unavailable"):
+                runtime.pin_latest(cache, revision="0" * 64, fetch=offline)
+
     def test_calendar_exhaustion_cannot_dispatch(self):
-        with self.assertRaisesRegex(RegistryGuard,'business_date_unavailable'):
-            c.resolve_request('stock_us',now=datetime(2029,1,5,22,tzinfo=timezone.utc))
+        for task, market in (("stock_a", "CN_EQ"), ("stock_us", "US_EQ")):
+            years = runtime.current()["data"]["calendars"][market]["years"]
+            unknown = max(map(int, years)) + 1
+            with self.subTest(task=task), self.assertRaisesRegex(RegistryGuard, "business_date_unavailable"):
+                c.resolve_request(task, now=datetime(unknown, 1, 5, 22, tzinfo=timezone.utc))
 
     def test_internal_override_cannot_replay_historical_universe(self):
         with self.assertRaisesRegex(RegistryGuard,'historical_decision_replay_unsupported'):

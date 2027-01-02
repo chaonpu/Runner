@@ -6,10 +6,13 @@ from scheduler import android_route as r
 from scheduler import android_production as p
 
 
-def report(remaining=1200, *, period="2026-10"):
+NOW = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+
+def report(remaining=1200, *, period=NOW.strftime("%Y-%m")):
     return {
         "read": "readable", "period": period,
-        "observedAt": datetime.now(timezone.utc).isoformat(), "reportingPeriodVerified": True,
+        "observedAt": NOW.isoformat(), "reportingPeriodVerified": True,
         "allowanceEstimate": {
             "read": "readable", "period": period,
             "conversionSupported": True,
@@ -23,6 +26,8 @@ def report(remaining=1200, *, period="2026-10"):
 
 class RouteTests(unittest.TestCase):
     def setUp(self):
+        clock = self.enterContext(patch("scheduler.policies.datetime", wraps=datetime))
+        clock.now.return_value = NOW
         self.task = {"reserveMinutes": 200}
 
     def test_valid_estimate_prefers_hosted(self):
@@ -41,8 +46,9 @@ class RouteTests(unittest.TestCase):
         for bad in (
             {},
             {"read": "permission_denied"},
-            {"read": "readable", "period": "2026-10"},
-            {**report(), "period": "2026-09"},
+            {"read": "readable", "period": NOW.strftime("%Y-%m")},
+            {**report(period="2026-12"), "observedAt": "2026-12-31T23:59:59+00:00"},
+            {**report(), "period": "2026-12"},
             {**report(), "allowanceEstimate": {
                 **report()["allowanceEstimate"], "conversionSupported": False}},
             {**report(), "allowanceEstimate": {

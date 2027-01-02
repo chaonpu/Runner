@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from scheduler.calendar_runtime import current
 from scheduler.exchange_schedule import (
     CalendarGuard, SCHEDULE, evaluate, load_schedule
 )
@@ -96,7 +97,9 @@ class OfficialExchangeScheduleTests(unittest.TestCase):
         self.assertFalse(result["scheduledSessionClosed"])
 
     def test_outside_verified_coverage_cannot_silently_use_stale_calendar(self):
-        for task, year in (("stock_a",2027),("stock_us",2029)):
+        for task, market in (("stock_a", "CN_EQ"), ("stock_us", "US_EQ")):
+            years = current()["data"]["calendars"][market]["years"]
+            year = max(map(int, years)) + 1
             with self.subTest(task=task):
                 found = evaluate(task, "", now=utc(year, 1, 5, 22))
                 self.assertIsNone(found["businessDate"])

@@ -134,6 +134,11 @@ class WatchdogTests(unittest.TestCase):
     def assess(self):
         return watch.assess(self.snapshot, self.health, self.runs, self.now)
 
+    def omit_next_china_year(self):
+        # Each test has a private snapshot. Model a gap independently of releases.
+        years = self.snapshot['data']['calendars']['CN_EQ']['years']
+        years.pop(str(self.now.year + 1), None)
+
     def test_calendar_rollover_separates_product_exceptions_and_absent_years(self):
         windows=[{'startMinute':0,'endMinute':1440,'tone':'CLOSED'}]
         cal={'years':{'2026':{'unknownDates':['2026-12-24','2026-12-25'],
@@ -155,6 +160,7 @@ class WatchdogTests(unittest.TestCase):
         self.assertIsNone(watch.recovery_reason(cal,record,self.now+timedelta(hours=6)))
 
     def test_current_checks_keep_missing_year_attention_without_unnecessary_recovery(self):
+        self.omit_next_china_year()
         report = self.assess()
         self.assertEqual(report['recoveryDecision'], 'within_cadence')
         cn = next(x for x in report['calendars'] if x['calendarId'] == 'CN_EQ')
@@ -179,6 +185,7 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(report['recoveryDecision'], 'recovery_due')
 
     def test_q4_missing_year_overdue_but_covered_calendar_has_eight_days(self):
+        self.omit_next_china_year()
         for key in ('CN_EQ', 'US_EQ'):
             self.health['calendars'][key]['lastAttemptAt'] = (self.now - timedelta(hours=49)).isoformat()
         self.assertEqual(self.assess()['overdueCalendars'], ['CN_EQ'])
@@ -219,6 +226,8 @@ class WatchdogTests(unittest.TestCase):
 
     def test_rolling_reference_coverage_uses_window_instead_of_unknown_baseline_years(self):
         cal=self.snapshot['data']['calendars']['A50_CFD']
+        for record in cal['years'].values():
+            record.pop('reference', None)
         cal['years']['2026']['reference']={'evidenceLevel':'third_party_reference','end':'2026-11-27'}
         self.health['calendars']['A50_CFD']['adapter']='a50-cfd-reference'
         item=next(r for r in self.assess()['calendars'] if r['calendarId']=='A50_CFD')
@@ -230,6 +239,7 @@ class WatchdogTests(unittest.TestCase):
             self.assertIn('CN_EQ', self.assess()['overdueCalendars'])
 
     def test_recent_green_run_does_not_hide_critical_coverage_or_failed_source(self):
+        self.omit_next_china_year()
         self.now=self.now.replace(month=12,day=20,hour=20)
         self.set_health_time(self.now-timedelta(hours=8))
         self.runs=[self.sample_run(1,hours=8,event='schedule')]
@@ -245,6 +255,7 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual('dispatch_cooldown',self.assess()['recoveryDecision'])
 
     def test_recent_attempt_and_monitor_only_calendar_do_not_trigger_extra_recovery(self):
+        self.omit_next_china_year()
         self.now=self.now.replace(month=12,day=28)
         self.set_health_time(self.now)
         rec=self.health['calendars']['CN_EQ']

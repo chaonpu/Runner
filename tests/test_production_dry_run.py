@@ -2,8 +2,9 @@
 import copy
 from datetime import datetime, timezone
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from scheduler.calendar_runtime import current
 from scheduler.production_dry_run import (
     check, context_allowed, WORKFLOW_REF, SUPPORTED
 )
@@ -11,6 +12,7 @@ from scheduler.production_registry import RegistryGuard
 from tests.production_fixtures import idle_config, idle_registry
 
 DAY = "2026-10-19"
+AFTER_CLOSE = datetime(2026, 10, 19, 23, tzinfo=timezone.utc)
 
 
 def ctx():
@@ -61,14 +63,14 @@ class ProductionDryRunTests(unittest.TestCase):
         for task in ("android", "stock_etf", "database", "release"):
             with self.subTest(task=task):
                 with self.assertRaises(RegistryGuard):
-                    check(self.config, self.state, task, DAY, preflight_fn=fake_route)
+                    check(self.config, self.state, task, DAY, clock=AFTER_CLOSE, preflight_fn=fake_route)
 
     def test_legal_dates_only(self):
         for invalid in ("2026-02-30", "2026-10-1", "2026-13-04",
                         "today", "../2026-10-19"):
             with self.subTest(invalid=invalid):
                 with self.assertRaisesRegex(RegistryGuard, "date_invalid"):
-                    check(self.config, self.state, "stock_a", invalid, preflight_fn=fake_route)
+                    check(self.config, self.state, "stock_a", invalid, clock=AFTER_CLOSE, preflight_fn=fake_route)
 
     def test_auto_date_uses_market_timezone_on_beijing_saturday(self):
         # 2026-10-17 06:00 Shanghai is 2026-10-16 18:00 New York.
@@ -121,14 +123,24 @@ class ProductionDryRunTests(unittest.TestCase):
         self.assertFalse(result["dispatchAuthorized"])
 
     def test_unsupported_calendar_year_holds_before_any_remote_preflight(self):
-        preflight_fn = Mock()
-        result = check(self.config, self.state, "stock_us", "",
-                       clock=datetime(2029, 1, 5, 23, tzinfo=timezone.utc),
-                       preflight_fn=preflight_fn)
-        self.assertEqual(result["status"], "hold_calendar_coverage_unavailable")
-        self.assertFalse(result["dispatchAuthorized"])
-        self.assertFalse(result["marketDataReady"])
-        preflight_fn.assert_not_called()
+        # Reproduce the year change with a known manual date and a missing
+        # current year, even after the bundled snapshot gains more coverage.
+        for task, market in (("stock_a", "CN_EQ"), ("stock_us", "US_EQ")):
+            snapshot = copy.deepcopy(current())
+            snapshot["data"]["calendars"][market]["years"].pop("2027", None)
+            for entered in ("", DAY):
+                preflight_fn = Mock()
+                with self.subTest(task=task, entered=entered), patch(
+                    "scheduler.exchange_schedule.current", return_value=snapshot
+                ):
+                    result = check(self.config, self.state, task, entered,
+                                   clock=datetime(2027, 1, 2, 7, 43, tzinfo=timezone.utc),
+                                   preflight_fn=preflight_fn)
+                    self.assertEqual(result["status"], "hold_calendar_coverage_unavailable")
+                    for field in ("dispatchAuthorized", "marketDataReady", "registryWriteAuthorized",
+                                  "databaseWriteAuthorized", "automaticRetryAuthorized", "productionReady"):
+                        self.assertIs(result[field], False)
+                    preflight_fn.assert_not_called()
 
     def test_preclose_date_suppresses_possible_cloud_route(self):
         before = datetime(2026, 10, 19, 6, tzinfo=timezone.utc)
@@ -157,7 +169,7 @@ class ProductionDryRunTests(unittest.TestCase):
             with self.subTest(task=task):
                 result = check(
                     self.config, self.state, task, DAY,
-                    clock=datetime(2026, 10, 19, 23, tzinfo=timezone.utc),
+                    clock=AFTER_CLOSE,
                     preflight_fn=fake_route
                 )
                 self.assertEqual(result["taskId"], task + ":" + DAY)
@@ -180,7 +192,7 @@ class ProductionDryRunTests(unittest.TestCase):
                     modified["tasks"][switch]["enabledForDispatch"] = True
                 preflight_fn = Mock()
                 with self.assertRaisesRegex(RegistryGuard, "lock_is_not_off"):
-                    check(modified, self.state, "stock_a", DAY, preflight_fn=preflight_fn)
+                    check(modified, self.state, "stock_a", DAY, clock=AFTER_CLOSE, preflight_fn=preflight_fn)
                 preflight_fn.assert_not_called()
 
     def test_bad_registry_never_reads_private_actions(self):
@@ -188,7 +200,7 @@ class ProductionDryRunTests(unittest.TestCase):
         malicious = {"schema": 1, "tasks": [{
             "id": "stock_a:2026-10-19", "privateHoldings": [{"code": "EXAMPLE"}]}]}
         with self.assertRaises(RegistryGuard):
-            check(self.config, malicious, "stock_a", DAY, preflight_fn=preflight_fn)
+            check(self.config, malicious, "stock_a", DAY, clock=AFTER_CLOSE, preflight_fn=preflight_fn)
         preflight_fn.assert_not_called()
 
     def test_unknown_preflight_authorization_fails(self):
@@ -196,12 +208,17 @@ class ProductionDryRunTests(unittest.TestCase):
             a = fake_route(config, task, **kwargs)
             a["execution"]["dispatchAuthorized"] = True
             return a
-        with self.assertRaisesRegex(RegistryGuard, "unexpected_preflight_authorization"):
-            check(self.config, self.state, "stock_a", DAY, preflight_fn=fake)
+        for task in ("stock_a", "stock_us"):
+            with self.subTest(task=task):
+                preflight_fn = Mock(side_effect=fake)
+                with self.assertRaisesRegex(RegistryGuard, "unexpected_preflight_authorization"):
+                    check(self.config, self.state, task, DAY, clock=AFTER_CLOSE, preflight_fn=preflight_fn)
+                preflight_fn.assert_called_once()
 
     def test_stage_never_mutates_registry(self):
         original = copy.deepcopy(self.state)
-        check(self.config, self.state, "stock_a", DAY, preflight_fn=fake_route)
+        result = check(self.config, self.state, "stock_a", DAY, clock=AFTER_CLOSE, preflight_fn=fake_route)
+        self.assertEqual(result["status"], "locked_read_only")
         self.assertEqual(original, self.state)
 
 

@@ -1,6 +1,7 @@
 import copy
 from datetime import datetime, timedelta, timezone
 import unittest
+from unittest.mock import patch
 
 from scheduler.policies import hosted_capacity, decide
 
@@ -54,9 +55,9 @@ class HostedCapacityTests(unittest.TestCase):
                     self.assertEqual(hosted_capacity(data, task, now=NOW), "unknown")
 
     def test_insufficient_cloud_can_fall_back_to_verified_windows(self):
-        current = datetime.now(timezone.utc)
-        data = dict(evidence(), remainingFreeMinutes=1,
-                    observedAt=current.isoformat(), period=current.strftime("%Y-%m"))
+        clock = self.enterContext(patch("scheduler.policies.datetime", wraps=datetime))
+        clock.now.return_value = NOW
+        data = dict(evidence(), remainingFreeMinutes=1)
         runners = {TASK["repo"]: {"name": TASK["runnerName"], "status": "online",
                                   "busy": False, "labelsVerified": True}}
         self.assertEqual(decide("stock_us", TASK, {"chaonpu": data}, runners).route, "windows")

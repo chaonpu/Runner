@@ -5,14 +5,19 @@ from unittest.mock import patch
 
 from scheduler import android_production as android
 
+NOW = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
 def report(minutes):
-    moment = datetime.now(timezone.utc)
-    return {"period": moment.strftime("%Y-%m"),
-            "observedAt": moment.isoformat(),
+    return {"period": NOW.strftime("%Y-%m"),
+            "observedAt": NOW.isoformat(),
             "status": "exhausted" if minutes == 0 else "available",
             "independentlyVerified": True, "remainingFreeMinutes": minutes}
 
 class CloudSignerTests(unittest.TestCase):
+    def setUp(self):
+        clock = self.enterContext(patch("scheduler.policies.datetime", wraps=datetime))
+        clock.now.return_value = NOW
+
     def test_cloud_signing_when_remaining_at_least_100(self):
         with patch.object(android, "account_usage", return_value=report(125)):
             with patch.object(android, "runner_ready", side_effect=AssertionError(
